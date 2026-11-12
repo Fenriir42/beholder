@@ -117,4 +117,10 @@
   --hazard-bg: #3a1f1f;
   --object: #c9a46b;
   --light: #f3d27a;
+  --explore-bg: #16181d;
+  --explore-grid: #262a31;
+  --explore-room: #3a3f4a;
+  --explore-corridor: #2c3038;
+  --explore-wall: #d9d6cc;
+  --explore-door: #e3a94f;
 }

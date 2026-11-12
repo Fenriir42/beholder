@@ -49,6 +49,11 @@ pub fn book() -> impl IntoView {
         r#"<path d="M4 4h6a2 2 0 0 1 2 2v14a2 2 0 0 0-2-2H4z"/><path d="M20 4h-6a2 2 0 0 0-2 2v14a2 2 0 0 1 2-2h6z"/>"#,
     )
 }
+pub fn map() -> impl IntoView {
+    svg(
+        r#"<path d="M3 6l6-3 6 3 6-3v15l-6 3-6-3-6 3z"/><line x1="9" y1="3" x2="9" y2="18"/><line x1="15" y1="6" x2="15" y2="21"/>"#,
+    )
+}
 pub fn swords() -> impl IntoView {
     svg(r#"<path d="M14 4h6v6L9 21l-6-6z"/><line x1="6" y1="12" x2="12" y2="18"/>"#)
 }

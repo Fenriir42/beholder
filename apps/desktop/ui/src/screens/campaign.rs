@@ -9,6 +9,7 @@ use crate::i18n::use_i18n;
 use crate::screens::combat::Combat;
 use crate::screens::compendium::{Compendium, SourcesSetting};
 use crate::screens::dice_view::DiceLog;
+use crate::screens::explore::Explore;
 use crate::screens::notes::{Notes, NotesPreview};
 use crate::screens::sheet::{CharacterList, summary_line};
 use crate::screens::sheet_view::Sheet;
@@ -22,6 +23,7 @@ enum Section {
     Compendium,
     Dice,
     Combat,
+    Maps,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -119,6 +121,7 @@ pub fn CampaignScreen(id: CampaignId) -> impl IntoView {
                     {nav_item("nav-notes", icons::notes().into_any(), Some(Section::Notes))}
                     {nav_item("nav-compendium", icons::book().into_any(), Some(Section::Compendium))}
                     {nav_item("nav-combat", icons::swords().into_any(), Some(Section::Combat))}
+                    {nav_item("nav-maps", icons::map().into_any(), Some(Section::Maps))}
                     {nav_item("nav-dice", icons::dice().into_any(), Some(Section::Dice))}
                 </nav>
                 <div class="bottom"><ConnPill/></div>
@@ -134,6 +137,7 @@ pub fn CampaignScreen(id: CampaignId) -> impl IntoView {
                     Section::Compendium => view! { <Compendium id=id/> }.into_any(),
                     Section::Dice => view! { <DiceLog id=id/> }.into_any(),
                     Section::Combat => view! { <Combat id=id/> }.into_any(),
+                    Section::Maps => view! { <Explore id=id/> }.into_any(),
                 }}
             </div>
         </div>

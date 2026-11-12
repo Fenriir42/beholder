@@ -420,3 +420,28 @@ button.ability-chip, button.stat { height: auto; padding: var(--space-2); flex-d
 .chip.used { text-decoration: line-through; }
 .apply-roll { flex-basis: 100%; display: flex; flex-direction: column; gap: var(--space-2); }
 .targets { gap: var(--space-1); }
+
+/* Exploration maps */
+.explore-layout { display: grid; grid-template-columns: auto minmax(0, 1fr) minmax(240px, 320px); gap: var(--space-3); align-items: start; }
+.explore-floors { display: flex; flex-direction: column; gap: var(--space-1); max-height: 70vh; overflow: auto; }
+.explore-board { border: 1px solid var(--border); border-radius: var(--radius-card); overflow: hidden; }
+.explore-canvas { display: block; width: 100%; aspect-ratio: 40 / 26; touch-action: none; user-select: none; cursor: crosshair; }
+.explore-canvas.panning { cursor: grab; }
+.explore-bg { fill: var(--explore-bg); }
+.explore-grid { stroke: var(--explore-grid); stroke-width: 0.03; fill: none; }
+.explore-room { fill: var(--explore-room); }
+.explore-corridor, .explore-stairs { fill: var(--explore-corridor); }
+.explore-hidden { opacity: 0.45; stroke: var(--text-2); stroke-width: 0.04; stroke-dasharray: 0.15 0.1; }
+.explore-wall { stroke: var(--explore-wall); stroke-width: 0.12; stroke-linecap: square; }
+.explore-door { stroke: var(--explore-door); stroke-width: 0.22; stroke-dasharray: 0.3 0.4; stroke-dashoffset: -0.3; }
+.explore-selected { fill: var(--accent); fill-opacity: 0.2; stroke: var(--accent); stroke-width: 0.06; pointer-events: none; }
+.explore-glyph { fill: var(--text); font-size: 0.6px; text-anchor: middle; dominant-baseline: central; pointer-events: none; }
+.explore-label { fill: var(--text); font-size: 0.35px; pointer-events: none; }
+.explore-panel { display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-3); border: 1px solid var(--border); border-radius: var(--radius-card); background: var(--surface); }
+.explore-panel h2 { margin: 0; font-size: var(--text-lg); }
+.explore-note textarea { width: 100%; }
+.explore-edges summary { min-height: var(--touch); display: flex; align-items: center; cursor: pointer; }
+@media (max-width: 1100px) {
+  .explore-layout { grid-template-columns: auto minmax(0, 1fr); }
+  .explore-panel { grid-column: 1 / -1; }
+}
