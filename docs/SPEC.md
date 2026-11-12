@@ -220,6 +220,18 @@ The goal is a full compendium without typing everything by hand. The app bundles
 
 - UI in **English and French**, switchable at runtime, using Fluent (`.ftl`) files. SRD content stays in English.
 
+### 5.7 Exploration maps
+
+- A campaign can have several **exploration maps**, separate from the battle map: one drawn while exploring a dungeon or a town. Each is **shared with the party** or **DM-only** (for preparing an area). Anyone in the campaign can draw on a shared map; only the DM and the map's creator rename or delete it, and only the DM shares or unshares it.
+- **An orthogonal grid without edges**, drawn in cells: select a cell, a rectangle or a free set of cells, then make them a **corridor**, a **room**, or erase them.
+  - Corridors connect to their neighbours by themselves, so straight runs, bends, T junctions, dead ends and crossings come out of the drawing.
+  - A room's walls follow the outline of its cells. A corridor that leads straight into a room opens into it; one running along its wall doesn't.
+  - Any side of a cell can be set by hand to open, door or wall, and both cells sharing that side follow.
+  - Rooms can have a name.
+- **Floors** go up and down without limit (ground floor, +1, −1…). **Stairs** name their target floor, and the matching cell there is created and linked automatically. Each staircase is two-way or one-way in either direction; erasing one end removes both.
+- **Notes on a room or a corridor cell:** one public note (everyone who sees the map), one DM note (the DM only) and one personal note per player (that player and the DM, so the DM can tell one player something privately).
+- **Hidden parts:** on a shared map the DM can hide rooms or cells and reveal them as the group explores. Hidden parts, and notes on them, never reach players, and players can't draw over or erase them. The server filters everything per player; drawing travels as small batches of cells, and a player only gets a fresh copy of a map when something is hidden or revealed.
+
 ---
 
 ## 6. Design

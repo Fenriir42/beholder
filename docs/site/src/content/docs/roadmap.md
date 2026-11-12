@@ -43,6 +43,10 @@ Beholder is built in phases (see `docs/SPEC.md`). This page is updated whenever 
 ### Phase 6: Combat tracker and battle map
 - Encounters prepared ahead and run one at a time, combatants from the party, the compendium or typed in, initiative typed or rolled through the dice log, turns and rounds, damage and healing, conditions that count down, concentration, and exact, vague or hidden monster health for players. A square-grid map with walls, zones and tokens: the DM controls everything and can hide any shape, players drag their own token, and the DM can lock the map or show moves live while dragging. Terrain (difficult, water, cover, obscured), hazards with readable, rollable notes, doors and objects, and area templates (circle, cone, line, cube) that players can also place for their spells. An acting panel lets the DM play any monster from its stat block or any character from its sheet, and the DM can preview the combat page as any player. Spells and attacks are aimed at targets and roll only the caster's side, the DM applies damage or healing (full, half or double) with one click, characters' HP stays in sync with their sheets, and each combatant's action, bonus action, reaction and movement are tracked, with movement counted from token drags.
 
+## In progress
+
+- **Exploration maps:** maps drawn while exploring, on a grid without edges, with corridors that shape themselves, rooms of any outline, doors, floors without limit and stairs linked between them (one-way or two-way). Each room or corridor cell has a public note, a DM note and a personal note per player. Maps are shared with the party or kept DM-only, and the DM can hide parts and reveal them later. Still to come: elements such as chests or traps, linking rooms to battle maps, export.
+
 ## Planned
 
 ### Phase 7: Discord login

@@ -43,6 +43,10 @@ Beholder est construit par phases (voir `docs/SPEC.md`). Cette page est mise à 
 ### Phase 6 : suivi de combat et carte de combat
 - Rencontres préparées à l'avance et jouées une à la fois, combattants issus du groupe, du compendium ou tapés à la main, initiative tapée ou lancée via le journal des dés, tours et rounds, dégâts et soins, états qui se décomptent, concentration, et santé des monstres exacte, vague ou masquée pour les joueurs. Une carte à grille carrée avec murs, zones et pions : le MJ contrôle tout et peut cacher n'importe quelle forme, les joueurs font glisser leur propre pion, et le MJ peut verrouiller la carte ou montrer les déplacements en direct. Terrains (difficile, eau, abri, visibilité), dangers avec des notes lisibles et des jets, portes et objets, et gabarits de zone (cercle, cône, ligne, cube) que les joueurs peuvent aussi poser pour leurs sorts. Un panneau permet au MJ de jouer n'importe quel monstre depuis son bloc de statistiques ou n'importe quel personnage depuis sa fiche, et le MJ peut voir la page de combat comme n'importe quel joueur. Sorts et attaques visent des cibles et ne lancent que le côté du lanceur, le MJ applique dégâts ou soins (entiers, moitié ou double) en un clic, les PV des personnages restent synchronisés avec leur fiche, et l'action, l'action bonus, la réaction et le déplacement de chaque combattant sont suivis, le déplacement étant compté à partir des pions.
 
+## En cours
+
+- **Cartes d'exploration :** cartes dessinées pendant l'exploration, sur une grille sans bords, avec des couloirs qui prennent forme d'eux-mêmes, des salles de toute forme, des portes, des étages sans limite et des escaliers liés entre eux (à sens unique ou dans les deux sens). Chaque salle ou case de couloir a une note publique, une note du MJ et une note personnelle par joueur. Les cartes sont partagées avec le groupe ou gardées par le MJ, qui peut cacher des parties et les révéler plus tard. Reste à venir : des éléments comme des coffres ou des pièges, le lien entre les salles et les cartes de combat, l'export.
+
 ## Prévu
 
 ### Phase 7 : connexion Discord
