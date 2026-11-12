@@ -260,6 +260,29 @@ fn execute(
                 joined: None,
             }))
         }
+        CommandKind::Map { campaign_id, op } => {
+            let Some(role) = role_of(tx, *campaign_id, actor.id)? else {
+                return Ok(Err(RejectReason::NotFound));
+            };
+            let viewer = Viewer {
+                user: actor.id,
+                role,
+            };
+            let decided = match crate::explore::decide(tx, viewer, *campaign_id, op)? {
+                Ok(events) => events,
+                Err(reason) => return Ok(Err(reason)),
+            };
+            let events = decided
+                .into_iter()
+                .map(|e| log.emit(*campaign_id, e))
+                .collect::<Result<Vec<_>, _>>()?;
+            Ok(Ok(Executed {
+                campaign_id: Some(*campaign_id),
+                events,
+                library_seq: None,
+                joined: None,
+            }))
+        }
         CommandKind::Dice { campaign_id, op } => {
             if role_of(tx, *campaign_id, actor.id)?.is_none() {
                 return Ok(Err(RejectReason::NotFound));
@@ -424,6 +447,14 @@ fn project(
         CampaignEvent::EncounterSaved { .. }
         | CampaignEvent::EncounterDeleted { .. }
         | CampaignEvent::ShapeMoved { .. } => crate::combat::project(tx, campaign_id, event)?,
+        CampaignEvent::MapSaved { .. }
+        | CampaignEvent::MapDeleted { .. }
+        | CampaignEvent::CellsSet { .. }
+        | CampaignEvent::CellsCleared { .. }
+        | CampaignEvent::RoomSaved { .. }
+        | CampaignEvent::RoomDeleted { .. }
+        | CampaignEvent::MapNoteSaved { .. }
+        | CampaignEvent::MapReplaced { .. } => crate::explore::project(tx, campaign_id, event)?,
         CampaignEvent::SourcesChanged { sources } => {
             tx.execute(
                 "UPDATE campaigns SET sources = ?2 WHERE id = ?1",
@@ -527,6 +558,7 @@ pub fn load_campaign(
         party: Vec::new(),
         rolls: crate::dice::campaign_rolls(conn, id)?,
         encounters: crate::combat::campaign_encounters(conn, id)?,
+        maps: crate::explore::campaign_maps(conn, id)?,
     };
     Ok(Some((Seq(head), campaign)))
 }
@@ -1226,6 +1258,119 @@ mod tests {
             .map(|e| e.name)
             .collect();
         assert!(names.contains(&"Replaced".to_owned()) && names.contains(&"Added".to_owned()));
+    }
+
+    #[test]
+    fn players_draw_shared_maps_and_hidden_parts_stay_hidden() {
+        use beholder_core::explore::{CellKind, MapOp, Way};
+        use beholder_core::{MapId, RoomId};
+        let (mut c, dm, player) = setup();
+        let campaign = create(&mut c, &dm);
+        let code: String = c
+            .query_row(
+                "SELECT invite_code FROM campaigns WHERE id = ?1",
+                [campaign.as_bytes()],
+                |r| r.get(0),
+            )
+            .unwrap();
+        run(
+            &mut c,
+            &player,
+            CommandKind::JoinCampaign {
+                code: beholder_core::InviteCode::parse(&code).unwrap(),
+            },
+        );
+        let map = |op| CommandKind::Map {
+            campaign_id: campaign,
+            op,
+        };
+        let ok = |r: Reply| matches!(r, Reply::Ack(Some(_)));
+        let id = MapId(Uuid::now_v7());
+        assert!(ok(run(
+            &mut c,
+            &player,
+            map(MapOp::Create {
+                id,
+                name: "Crypt".into(),
+                shared: true
+            })
+        )
+        .reply));
+        assert!(ok(run(
+            &mut c,
+            &player,
+            map(MapOp::Corridor {
+                id,
+                floor: 0,
+                cells: vec![(0, 0), (1, 0)],
+                hidden: false
+            })
+        )
+        .reply));
+        assert!(ok(run(
+            &mut c,
+            &player,
+            map(MapOp::Stairs {
+                id,
+                floor: 0,
+                x: 1,
+                y: 0,
+                to: -1,
+                way: Way::Both,
+                hidden: false
+            })
+        )
+        .reply));
+        assert!(ok(run(
+            &mut c,
+            &dm,
+            map(MapOp::Room {
+                id,
+                room: RoomId(Uuid::now_v7()),
+                name: "Secret".into(),
+                floor: 0,
+                cells: vec![(5, 5)],
+                hidden: true
+            })
+        )
+        .reply));
+        assert_eq!(
+            run(
+                &mut c,
+                &player,
+                map(MapOp::Erase {
+                    id,
+                    floor: 0,
+                    cells: vec![(5, 5)]
+                })
+            )
+            .reply,
+            Reply::Reject(RejectReason::Forbidden),
+            "players can't erase what the DM hid"
+        );
+        let (_, stored) = load_campaign(&c, campaign).unwrap().unwrap();
+        let m = &stored.maps[0];
+        assert_eq!(
+            m.cells.len(),
+            4,
+            "corridor, stairs on both floors, the hidden room"
+        );
+        assert!(matches!(
+            m.cell(-1, 1, 0).unwrap().kind,
+            CellKind::Stairs { to: 0, .. }
+        ));
+        let seen = crate::permissions::campaign_for(
+            crate::permissions::Viewer {
+                user: player.id,
+                role: Role::Player,
+            },
+            &stored,
+        );
+        assert_eq!(
+            seen.maps[0].cells.len(),
+            3,
+            "the player's snapshot leaves the hidden room out"
+        );
     }
 
     #[test]

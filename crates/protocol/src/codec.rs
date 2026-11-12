@@ -117,6 +117,9 @@ mod tests {
         c.apply(&CampaignEvent::EncounterSaved {
             encounter: Box::new(encounter()),
         });
+        for e in map_events() {
+            c.apply(&e);
+        }
         c.apply(&CampaignEvent::PartyMemberSaved {
             summary: beholder_core::character::Character {
                 id: beholder_core::CharacterId(Uuid::from_bytes([8; 16])),
@@ -125,6 +128,87 @@ mod tests {
             .summary(),
         });
         c
+    }
+
+    fn map_id() -> beholder_core::MapId {
+        beholder_core::MapId(Uuid::from_bytes([20; 16]))
+    }
+
+    fn room_id() -> beholder_core::RoomId {
+        beholder_core::RoomId(Uuid::from_bytes([21; 16]))
+    }
+
+    fn map_events() -> Vec<CampaignEvent> {
+        use beholder_core::explore::{
+            Anchor, Cell, CellKind, Edge, MapMeta, MapNote, NoteKind, Room, Way,
+        };
+        let cell = |x, kind| Cell {
+            floor: -1,
+            x,
+            y: 4,
+            kind,
+            edges: [Edge::Auto, Edge::Door, Edge::Wall, Edge::Open],
+            hidden: x == 2,
+        };
+        vec![
+            CampaignEvent::MapSaved {
+                meta: MapMeta {
+                    id: map_id(),
+                    name: "Crypt".into(),
+                    shared: true,
+                    owner: uid(2),
+                },
+            },
+            CampaignEvent::RoomSaved {
+                map: map_id(),
+                room: Room {
+                    id: room_id(),
+                    name: "Vault".into(),
+                    hidden: false,
+                },
+            },
+            CampaignEvent::CellsSet {
+                map: map_id(),
+                cells: vec![
+                    cell(0, CellKind::Corridor),
+                    cell(1, CellKind::Room(room_id())),
+                    cell(
+                        2,
+                        CellKind::Stairs {
+                            to: 0,
+                            way: Way::Back,
+                        },
+                    ),
+                ],
+            },
+            CampaignEvent::MapNoteSaved {
+                map: map_id(),
+                note: MapNote {
+                    anchor: Anchor::Room(room_id()),
+                    kind: NoteKind::Personal(uid(3)),
+                    text: "Only you saw the glyph".into(),
+                },
+            },
+            CampaignEvent::CellsCleared {
+                map: map_id(),
+                cells: vec![(-1, 9, 9)],
+            },
+            CampaignEvent::RoomDeleted {
+                map: map_id(),
+                room: beholder_core::RoomId(Uuid::from_bytes([22; 16])),
+            },
+            CampaignEvent::MapDeleted {
+                id: beholder_core::MapId(Uuid::from_bytes([23; 16])),
+            },
+            CampaignEvent::MapReplaced {
+                map: Box::new(beholder_core::explore::ExploreMap::new(MapMeta {
+                    id: beholder_core::MapId(Uuid::from_bytes([24; 16])),
+                    name: "Sewers".into(),
+                    shared: true,
+                    owner: uid(1),
+                })),
+            },
+        ]
     }
 
     fn preview() -> crate::Preview {
@@ -375,6 +459,9 @@ mod tests {
                 y: 2,
             },
         ]
+        .into_iter()
+        .chain(map_events())
+        .collect()
     }
 
     fn client_msgs() -> Vec<ClientMsg> {
@@ -561,6 +648,94 @@ mod tests {
                 },
             })
         }));
+        use beholder_core::explore::{Anchor, Edge, MapNote, MapOp, NoteKind, Side, Way};
+        let id = map_id();
+        let map_ops = vec![
+            MapOp::Create {
+                id,
+                name: "Crypt".into(),
+                shared: false,
+            },
+            MapOp::Rename {
+                id,
+                name: "Old crypt".into(),
+            },
+            MapOp::Share { id, shared: true },
+            MapOp::Delete { id },
+            MapOp::Corridor {
+                id,
+                floor: 0,
+                cells: vec![(0, 0), (1, 0)],
+                hidden: false,
+            },
+            MapOp::Room {
+                id,
+                room: room_id(),
+                name: "Vault".into(),
+                floor: -2,
+                cells: vec![(5, 5)],
+                hidden: true,
+            },
+            MapOp::Erase {
+                id,
+                floor: 0,
+                cells: vec![(1, 0)],
+            },
+            MapOp::Edge {
+                id,
+                floor: 0,
+                x: 0,
+                y: 0,
+                side: Side::East,
+                edge: Edge::Door,
+            },
+            MapOp::Stairs {
+                id,
+                floor: 0,
+                x: 3,
+                y: 3,
+                to: 2,
+                way: Way::Forward,
+                hidden: false,
+            },
+            MapOp::Hide {
+                id,
+                floor: 0,
+                cells: vec![(0, 0)],
+                hidden: true,
+            },
+            MapOp::HideRoom {
+                id,
+                room: room_id(),
+                hidden: false,
+            },
+            MapOp::RenameRoom {
+                id,
+                room: room_id(),
+                name: "Treasury".into(),
+            },
+            MapOp::Note {
+                id,
+                note: MapNote {
+                    anchor: Anchor::Cell {
+                        floor: 0,
+                        x: 0,
+                        y: 0,
+                    },
+                    kind: NoteKind::Dm,
+                    text: "Trapdoor".into(),
+                },
+            },
+        ];
+        msgs.extend(map_ops.into_iter().map(|op| {
+            ClientMsg::Command(Command {
+                id: cmd_id(14),
+                kind: CommandKind::Map {
+                    campaign_id: cid(2),
+                    op,
+                },
+            })
+        }));
         let dice_ops = vec![
             beholder_core::dice::DiceOp::Roll {
                 expr: beholder_core::dice::Expr::parse("1d20+4").unwrap(),
@@ -689,7 +864,8 @@ mod tests {
             | CommandKind::Library { .. }
             | CommandKind::Character { .. }
             | CommandKind::Dice { .. }
-            | CommandKind::Encounter { .. } => {}
+            | CommandKind::Encounter { .. }
+            | CommandKind::Map { .. } => {}
         }
         match e {
             CampaignEvent::Created { .. }
@@ -710,7 +886,15 @@ mod tests {
             | CampaignEvent::Rolled { .. }
             | CampaignEvent::EncounterSaved { .. }
             | CampaignEvent::EncounterDeleted { .. }
-            | CampaignEvent::ShapeMoved { .. } => {}
+            | CampaignEvent::ShapeMoved { .. }
+            | CampaignEvent::MapSaved { .. }
+            | CampaignEvent::MapDeleted { .. }
+            | CampaignEvent::CellsSet { .. }
+            | CampaignEvent::CellsCleared { .. }
+            | CampaignEvent::RoomSaved { .. }
+            | CampaignEvent::RoomDeleted { .. }
+            | CampaignEvent::MapNoteSaved { .. }
+            | CampaignEvent::MapReplaced { .. } => {}
         }
         match n {
             NoteOp::Create { .. }

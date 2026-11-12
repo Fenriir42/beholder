@@ -1047,6 +1047,21 @@ pub fn encounter_command(
 }
 
 #[tauri::command(rename_all = "snake_case")]
+pub fn map_command(
+    shell: State<'_, Shell>,
+    campaign_id: String,
+    op: beholder_core::explore::MapOp,
+) -> Result<(), IpcError> {
+    let campaign_id = self::campaign_id(&campaign_id)?;
+    shell
+        .session()?
+        .client
+        .submit(CommandKind::Map { campaign_id, op })
+        .map(|_| ())
+        .map_err(|_| IpcError::Storage)
+}
+
+#[tauri::command(rename_all = "snake_case")]
 pub fn new_ids(count: usize) -> Vec<String> {
     (0..count.min(100))
         .map(|_| uuid::Uuid::now_v7().to_string())

@@ -3,11 +3,12 @@ use std::collections::HashMap;
 use beholder_core::character::{Character, HitPoints};
 use beholder_core::combat::{Encounter, Shape, ShapeKind, Source, health};
 use beholder_core::dice::{RollRecord, Visibility};
+use beholder_core::explore::{Anchor, Cell, CellKind, ExploreMap, MapMeta, MapOp, NoteKind};
 use beholder_core::{
     Audience, Campaign, CampaignEvent, CampaignId, CampaignOp, CampaignSettings, CombatVisibility,
-    EncounterId, Note, NoteId, Role, Seq, ShapeId, UserId,
+    EncounterId, MapId, Note, NoteId, Role, Seq, ShapeId, UserId,
 };
-use beholder_protocol::{EventEnvelope, ServerMsg};
+use beholder_protocol::{EventEnvelope, RejectReason, ServerMsg};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Viewer {
@@ -58,6 +59,175 @@ pub struct Scope<'a> {
     pub settings: CampaignSettings,
     pub notes: &'a HashMap<NoteId, Note>,
     pub encounters: &'a HashMap<EncounterId, Encounter>,
+    pub maps: &'a HashMap<MapId, ExploreMap>,
+}
+
+pub fn sees_map(viewer: Viewer, meta: &MapMeta) -> bool {
+    viewer.role == Role::Dm || meta.shared
+}
+
+fn reads_map_note(viewer: Viewer, kind: NoteKind) -> bool {
+    match kind {
+        NoteKind::Public => true,
+        NoteKind::Dm => viewer.role == Role::Dm,
+        NoteKind::Personal(u) => viewer.role == Role::Dm || u == viewer.user,
+    }
+}
+
+fn anchor_visible(map: &ExploreMap, anchor: Anchor) -> bool {
+    match anchor {
+        Anchor::Room(r) => map.rooms.iter().any(|x| x.id == r && !x.hidden),
+        Anchor::Cell { floor, x, y } => map.cell(floor, x, y).is_some_and(|c| !c.hidden),
+    }
+}
+
+pub fn map_for(viewer: Viewer, map: &ExploreMap) -> Option<ExploreMap> {
+    if viewer.role == Role::Dm {
+        return Some(map.clone());
+    }
+    if !map.meta.shared {
+        return None;
+    }
+    Some(ExploreMap {
+        meta: map.meta.clone(),
+        rooms: map.rooms.iter().filter(|r| !r.hidden).cloned().collect(),
+        cells: map.cells.iter().filter(|c| !c.hidden).copied().collect(),
+        notes: map
+            .notes
+            .iter()
+            .filter(|n| reads_map_note(viewer, n.kind) && anchor_visible(map, n.anchor))
+            .cloned()
+            .collect(),
+    })
+}
+
+// Players may draw on shared maps, but never touch, reveal or overwrite what the DM hid.
+pub fn check_map_op(viewer: Viewer, maps: &[ExploreMap], op: &MapOp) -> Result<(), RejectReason> {
+    if viewer.role == Role::Dm {
+        return Ok(());
+    }
+    if let MapOp::Create { shared, .. } = op {
+        return if *shared {
+            Ok(())
+        } else {
+            Err(RejectReason::Forbidden)
+        };
+    }
+    let map = maps
+        .iter()
+        .find(|m| m.meta.id == op.id() && m.meta.shared)
+        .ok_or(RejectReason::NotFound)?;
+    let hidden_paint = matches!(
+        op,
+        MapOp::Corridor { hidden: true, .. }
+            | MapOp::Room { hidden: true, .. }
+            | MapOp::Stairs { hidden: true, .. }
+    );
+    let owner_only = matches!(op, MapOp::Rename { .. } | MapOp::Delete { .. });
+    let dm_only = matches!(
+        op,
+        MapOp::Share { .. } | MapOp::Hide { .. } | MapOp::HideRoom { .. }
+    );
+    if dm_only || hidden_paint || (owner_only && map.meta.owner != viewer.user) {
+        return Err(RejectReason::Forbidden);
+    }
+    let mut touched = op.cells();
+    let partners: Vec<(i16, i32, i32)> = touched
+        .iter()
+        .filter_map(|&(f, x, y)| match map.cell(f, x, y) {
+            Some(Cell {
+                kind: CellKind::Stairs { to, .. },
+                ..
+            }) => Some((*to, x, y)),
+            _ => None,
+        })
+        .collect();
+    touched.extend(partners);
+    let hits_hidden = touched
+        .iter()
+        .any(|&(f, x, y)| map.cell(f, x, y).is_some_and(|c| c.hidden));
+    let hidden_room = |r| map.rooms.iter().any(|x| x.id == r && x.hidden);
+    let bad = hits_hidden
+        || match op {
+            MapOp::Room { room, .. } | MapOp::RenameRoom { room, .. } => hidden_room(*room),
+            MapOp::Note { note, .. } => {
+                note.kind == NoteKind::Dm
+                    || matches!(note.kind, NoteKind::Personal(u) if u != viewer.user)
+                    || !anchor_visible(map, note.anchor)
+            }
+            _ => false,
+        };
+    if bad {
+        Err(RejectReason::Forbidden)
+    } else {
+        Ok(())
+    }
+}
+
+fn replaced(viewer: Viewer, map: &ExploreMap) -> Option<CampaignEvent> {
+    map_for(viewer, map).map(|m| CampaignEvent::MapReplaced { map: Box::new(m) })
+}
+
+fn map_event_for(
+    viewer: Viewer,
+    scope: &Scope<'_>,
+    event: &CampaignEvent,
+) -> Option<CampaignEvent> {
+    if viewer.role == Role::Dm {
+        return Some(event.clone());
+    }
+    let current = |id: &MapId| scope.maps.get(id).filter(|m| m.meta.shared);
+    match event {
+        CampaignEvent::MapSaved { meta } => {
+            if !meta.shared {
+                return Some(CampaignEvent::MapDeleted { id: meta.id });
+            }
+            replaced(viewer, current(&meta.id)?)
+        }
+        CampaignEvent::MapDeleted { .. } => Some(event.clone()),
+        CampaignEvent::MapReplaced { map } => replaced(viewer, map),
+        CampaignEvent::CellsCleared { map, .. } | CampaignEvent::RoomDeleted { map, .. } => {
+            current(map).map(|_| event.clone())
+        }
+        CampaignEvent::CellsSet { map, cells } => {
+            let m = current(map)?;
+            let reveals_notes = cells.iter().any(|c| {
+                !c.hidden
+                    && m.notes.iter().any(|n| {
+                        n.anchor
+                            == Anchor::Cell {
+                                floor: c.floor,
+                                x: c.x,
+                                y: c.y,
+                            }
+                            && reads_map_note(viewer, n.kind)
+                    })
+            });
+            if cells.iter().any(|c| c.hidden) || reveals_notes {
+                replaced(viewer, m)
+            } else {
+                Some(event.clone())
+            }
+        }
+        CampaignEvent::RoomSaved { map, room } => {
+            let m = current(map)?;
+            let has_notes = m
+                .notes
+                .iter()
+                .any(|n| n.anchor == Anchor::Room(room.id) && reads_map_note(viewer, n.kind));
+            if room.hidden || has_notes {
+                replaced(viewer, m)
+            } else {
+                Some(event.clone())
+            }
+        }
+        CampaignEvent::MapNoteSaved { map, note } => {
+            let m = current(map)?;
+            (reads_map_note(viewer, note.kind) && anchor_visible(m, note.anchor))
+                .then(|| event.clone())
+        }
+        _ => None,
+    }
 }
 
 pub fn can_move_shape(viewer: Viewer, e: &Encounter, shape: ShapeId) -> bool {
@@ -192,6 +362,14 @@ pub fn event_for(
         | CampaignEvent::CharacterDeleted { .. }
         | CampaignEvent::PartyMemberSaved { .. } => Some(event.clone()),
         CampaignEvent::Rolled { roll } => can_see_roll(viewer, roll).then(|| event.clone()),
+        CampaignEvent::MapSaved { .. }
+        | CampaignEvent::MapDeleted { .. }
+        | CampaignEvent::CellsSet { .. }
+        | CampaignEvent::CellsCleared { .. }
+        | CampaignEvent::RoomSaved { .. }
+        | CampaignEvent::RoomDeleted { .. }
+        | CampaignEvent::MapNoteSaved { .. }
+        | CampaignEvent::MapReplaced { .. } => map_event_for(viewer, scope, event),
         CampaignEvent::EncounterSaved { encounter } => {
             Some(match encounter_for(viewer, settings, encounter) {
                 Some(e) => CampaignEvent::EncounterSaved {
@@ -284,6 +462,11 @@ pub fn campaign_for(viewer: Viewer, campaign: &Campaign) -> Campaign {
             .encounters
             .iter()
             .filter_map(|e| encounter_for(viewer, &campaign.settings, e))
+            .collect(),
+        maps: campaign
+            .maps
+            .iter()
+            .filter_map(|m| map_for(viewer, m))
             .collect(),
     }
 }
@@ -406,6 +589,7 @@ mod tests {
             },
             notes,
             encounters: Box::leak(Box::new(HashMap::new())),
+            maps: Box::leak(Box::new(HashMap::new())),
         }
     }
 
@@ -508,6 +692,257 @@ mod tests {
             }
         }
     }
+    #[test]
+    fn explore_matrix() {
+        use beholder_core::explore::{Edge, MapNote, Room, Way};
+        use beholder_core::{MapId, RoomId};
+        let map_id = MapId(Uuid::from_bytes([1; 16]));
+        let room = RoomId(Uuid::from_bytes([2; 16]));
+        let vault = RoomId(Uuid::from_bytes([3; 16]));
+        let cell = |x, kind, hidden| Cell {
+            floor: 0,
+            x,
+            y: 0,
+            kind,
+            edges: [Edge::Auto; 4],
+            hidden,
+        };
+        let note = |anchor, kind| MapNote {
+            anchor,
+            kind,
+            text: "x".into(),
+        };
+        let map = ExploreMap {
+            meta: MapMeta {
+                id: map_id,
+                name: "Crypt".into(),
+                shared: true,
+                owner: uid(P1),
+            },
+            rooms: vec![
+                Room {
+                    id: room,
+                    name: "Hall".into(),
+                    hidden: false,
+                },
+                Room {
+                    id: vault,
+                    name: "Vault".into(),
+                    hidden: true,
+                },
+            ],
+            cells: vec![
+                cell(0, CellKind::Corridor, false),
+                cell(1, CellKind::Room(room), false),
+                cell(2, CellKind::Room(vault), true),
+                cell(3, CellKind::Corridor, true),
+                cell(
+                    4,
+                    CellKind::Stairs {
+                        to: -1,
+                        way: Way::Both,
+                    },
+                    false,
+                ),
+            ],
+            notes: vec![
+                note(Anchor::Room(room), NoteKind::Public),
+                note(Anchor::Room(room), NoteKind::Dm),
+                note(Anchor::Room(room), NoteKind::Personal(uid(P1))),
+                note(Anchor::Room(room), NoteKind::Personal(uid(P2))),
+                note(Anchor::Room(vault), NoteKind::Public),
+            ],
+        };
+        let dm_view = map_for(v(DM), &map).unwrap();
+        assert_eq!(
+            (dm_view.cells.len(), dm_view.notes.len()),
+            (5, 5),
+            "the DM sees it all"
+        );
+        let p1 = map_for(v(P1), &map).unwrap();
+        assert_eq!(p1.cells.len(), 3, "hidden cells never reach players");
+        assert_eq!(p1.rooms.len(), 1, "nor hidden rooms");
+        let kinds: Vec<NoteKind> = p1.notes.iter().map(|n| n.kind).collect();
+        assert_eq!(
+            kinds,
+            [NoteKind::Public, NoteKind::Personal(uid(P1))],
+            "public and own personal notes only; nothing on hidden rooms"
+        );
+        let unshared = ExploreMap {
+            meta: MapMeta {
+                shared: false,
+                ..map.meta.clone()
+            },
+            ..map.clone()
+        };
+        assert!(
+            map_for(v(P1), &unshared).is_none(),
+            "DM-only maps stay with the DM"
+        );
+        let maps = vec![map.clone()];
+        let check = |who, op: MapOp| check_map_op(v(who), &maps, &op);
+        let paint = |x, hidden| MapOp::Corridor {
+            id: map_id,
+            floor: 0,
+            cells: vec![(x, 5), (x, 0)],
+            hidden,
+        };
+        assert_eq!(
+            check(P2, paint(0, false)),
+            Ok(()),
+            "players draw on shared maps"
+        );
+        assert_eq!(
+            check(P2, paint(3, false)),
+            Err(RejectReason::Forbidden),
+            "but not over hidden cells"
+        );
+        assert_eq!(
+            check(P2, paint(9, true)),
+            Err(RejectReason::Forbidden),
+            "nor draw hidden"
+        );
+        assert_eq!(check(DM, paint(3, true)), Ok(()));
+        let erase_stairs = MapOp::Erase {
+            id: map_id,
+            floor: 0,
+            cells: vec![(4, 0)],
+        };
+        assert_eq!(check(P2, erase_stairs.clone()), Ok(()));
+        let mut hidden_below = maps.clone();
+        hidden_below[0].cells.push(Cell {
+            floor: -1,
+            hidden: true,
+            kind: CellKind::Stairs {
+                to: 0,
+                way: Way::Both,
+            },
+            ..cell(4, CellKind::Corridor, true)
+        });
+        assert_eq!(
+            check_map_op(v(P2), &hidden_below, &erase_stairs),
+            Err(RejectReason::Forbidden),
+            "erasing stairs would remove their hidden other end"
+        );
+        let hide = MapOp::HideRoom {
+            id: map_id,
+            room,
+            hidden: true,
+        };
+        assert_eq!(
+            check(P1, hide.clone()),
+            Err(RejectReason::Forbidden),
+            "hiding is the DM's"
+        );
+        assert_eq!(check(DM, hide), Ok(()));
+        let rename = MapOp::Rename {
+            id: map_id,
+            name: "Tomb".into(),
+        };
+        assert_eq!(check(P1, rename.clone()), Ok(()), "the owner renames");
+        assert_eq!(check(P2, rename), Err(RejectReason::Forbidden));
+        assert_eq!(
+            check(
+                P2,
+                MapOp::Share {
+                    id: map_id,
+                    shared: false
+                }
+            ),
+            Err(RejectReason::Forbidden)
+        );
+        let write = |kind, anchor| MapOp::Note {
+            id: map_id,
+            note: note(anchor, kind),
+        };
+        assert_eq!(
+            check(P2, write(NoteKind::Public, Anchor::Room(room))),
+            Ok(())
+        );
+        assert_eq!(
+            check(P2, write(NoteKind::Personal(uid(P2)), Anchor::Room(room))),
+            Ok(())
+        );
+        assert_eq!(
+            check(P2, write(NoteKind::Personal(uid(P1)), Anchor::Room(room))),
+            Err(RejectReason::Forbidden),
+            "someone else's personal note"
+        );
+        assert_eq!(
+            check(P2, write(NoteKind::Dm, Anchor::Room(room))),
+            Err(RejectReason::Forbidden)
+        );
+        assert_eq!(
+            check(DM, write(NoteKind::Personal(uid(P2)), Anchor::Room(room))),
+            Ok(()),
+            "the DM writes to one player"
+        );
+        assert_eq!(
+            check(P2, write(NoteKind::Public, Anchor::Room(vault))),
+            Err(RejectReason::Forbidden)
+        );
+        assert_eq!(
+            check_map_op(v(P1), std::slice::from_ref(&unshared), &paint(0, false)),
+            Err(RejectReason::NotFound)
+        );
+        let create = |shared| MapOp::Create {
+            id: MapId(Uuid::from_bytes([9; 16])),
+            name: "Mine".into(),
+            shared,
+        };
+        assert_eq!(check(P1, create(true)), Ok(()));
+        assert_eq!(check(P1, create(false)), Err(RejectReason::Forbidden));
+        let mut by_id = HashMap::new();
+        by_id.insert(map_id, map.clone());
+        let scope = Scope {
+            settings: CampaignSettings {
+                dm_can_read_private_notes: false,
+                combat_visibility: CombatVisibility::Exact,
+            },
+            notes: &no_notes(),
+            encounters: &HashMap::new(),
+            maps: &by_id,
+        };
+        let saved = |kind| CampaignEvent::MapNoteSaved {
+            map: map_id,
+            note: note(Anchor::Room(room), kind),
+        };
+        assert!(event_for(v(P2), &scope, &saved(NoteKind::Public)).is_some());
+        assert!(
+            event_for(v(P2), &scope, &saved(NoteKind::Dm)).is_none(),
+            "DM notes stay with the DM"
+        );
+        assert!(event_for(v(P2), &scope, &saved(NoteKind::Personal(uid(P1)))).is_none());
+        assert!(event_for(v(DM), &scope, &saved(NoteKind::Personal(uid(P1)))).is_some());
+        let hid = CampaignEvent::CellsSet {
+            map: map_id,
+            cells: vec![cell(0, CellKind::Corridor, true)],
+        };
+        match event_for(v(P2), &scope, &hid) {
+            Some(CampaignEvent::MapReplaced { map }) => {
+                assert!(map.cells.iter().all(|c| !c.hidden));
+            }
+            other => panic!("hiding sends players the filtered map, got {other:?}"),
+        }
+        let plain = CampaignEvent::CellsSet {
+            map: map_id,
+            cells: vec![cell(7, CellKind::Corridor, false)],
+        };
+        assert_eq!(
+            event_for(v(P2), &scope, &plain),
+            Some(plain.clone()),
+            "ordinary drawing stays small"
+        );
+        let off = CampaignEvent::MapSaved {
+            meta: unshared.meta.clone(),
+        };
+        assert_eq!(
+            event_for(v(P2), &scope, &off),
+            Some(CampaignEvent::MapDeleted { id: map_id }),
+            "unsharing removes the map from players"
+        );
+    }
+
     #[test]
     fn combat_matrix() {
         use beholder_core::character::HitPoints;
@@ -710,6 +1145,7 @@ mod tests {
             settings: settings(CombatVisibility::Exact),
             notes: &no_notes(),
             encounters: &map,
+            maps: &HashMap::new(),
         };
         let moved = |n| CampaignEvent::ShapeMoved {
             encounter: e.id,

@@ -6,8 +6,10 @@ use crate::character::{Character, CharacterSummary};
 use crate::combat::Encounter;
 use crate::compendium::{LIBRARY, SRD};
 use crate::dice::{LOG_SIZE, RollRecord};
+use crate::explore::{Cell, ExploreMap, MapMeta, MapNote, Room};
 use crate::ids::{
-    CampaignId, CharacterId, EncounterId, ImageHash, LibraryId, NoteId, ShapeId, UserId,
+    CampaignId, CharacterId, EncounterId, ImageHash, LibraryId, MapId, NoteId, RoomId, ShapeId,
+    UserId,
 };
 use crate::note::{Audience, Note, NoteBody, NoteTitle};
 use crate::user::{DisplayName, ValidationError, clean_text};
@@ -260,6 +262,35 @@ pub enum CampaignEvent {
         x: i16,
         y: i16,
     },
+    MapSaved {
+        meta: MapMeta,
+    },
+    MapDeleted {
+        id: MapId,
+    },
+    CellsSet {
+        map: MapId,
+        cells: Vec<Cell>,
+    },
+    CellsCleared {
+        map: MapId,
+        cells: Vec<(i16, i32, i32)>,
+    },
+    RoomSaved {
+        map: MapId,
+        room: Room,
+    },
+    RoomDeleted {
+        map: MapId,
+        room: RoomId,
+    },
+    MapNoteSaved {
+        map: MapId,
+        note: MapNote,
+    },
+    MapReplaced {
+        map: Box<ExploreMap>,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -277,6 +308,7 @@ pub struct Campaign {
     pub party: Vec<CharacterSummary>,
     pub rolls: Vec<RollRecord>,
     pub encounters: Vec<Encounter>,
+    pub maps: Vec<ExploreMap>,
 }
 
 impl Campaign {
@@ -295,6 +327,7 @@ impl Campaign {
             party: Vec::new(),
             rolls: Vec::new(),
             encounters: Vec::new(),
+            maps: Vec::new(),
         }
     }
 
@@ -393,6 +426,28 @@ impl Campaign {
                 match self.party.binary_search_by_key(&summary.id, |p| p.id) {
                     Ok(i) => self.party[i] = summary.clone(),
                     Err(i) => self.party.insert(i, summary.clone()),
+                }
+            }
+            CampaignEvent::MapSaved { meta } => {
+                match self.maps.iter_mut().find(|m| m.meta.id == meta.id) {
+                    Some(m) => m.meta = meta.clone(),
+                    None => self.maps.push(ExploreMap::new(meta.clone())),
+                }
+            }
+            CampaignEvent::MapDeleted { id } => self.maps.retain(|m| m.meta.id != *id),
+            CampaignEvent::MapReplaced { map } => {
+                match self.maps.iter_mut().find(|m| m.meta.id == map.meta.id) {
+                    Some(m) => *m = (**map).clone(),
+                    None => self.maps.push((**map).clone()),
+                }
+            }
+            CampaignEvent::CellsSet { map, .. }
+            | CampaignEvent::CellsCleared { map, .. }
+            | CampaignEvent::RoomSaved { map, .. }
+            | CampaignEvent::RoomDeleted { map, .. }
+            | CampaignEvent::MapNoteSaved { map, .. } => {
+                if let Some(m) = self.maps.iter_mut().find(|m| m.meta.id == *map) {
+                    m.apply(event);
                 }
             }
         }

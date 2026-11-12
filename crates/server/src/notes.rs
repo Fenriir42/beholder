@@ -165,7 +165,15 @@ pub(crate) fn project(
         | CampaignEvent::Rolled { .. }
         | CampaignEvent::EncounterSaved { .. }
         | CampaignEvent::EncounterDeleted { .. }
-        | CampaignEvent::ShapeMoved { .. } => {}
+        | CampaignEvent::ShapeMoved { .. }
+        | CampaignEvent::MapSaved { .. }
+        | CampaignEvent::MapDeleted { .. }
+        | CampaignEvent::CellsSet { .. }
+        | CampaignEvent::CellsCleared { .. }
+        | CampaignEvent::RoomSaved { .. }
+        | CampaignEvent::RoomDeleted { .. }
+        | CampaignEvent::MapNoteSaved { .. }
+        | CampaignEvent::MapReplaced { .. } => {}
     }
     Ok(())
 }

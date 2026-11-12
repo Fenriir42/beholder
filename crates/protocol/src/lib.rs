@@ -16,7 +16,7 @@ use beholder_core::{
 };
 use serde::{Deserialize, Serialize};
 
-pub const PROTOCOL_VERSION: u16 = 10;
+pub const PROTOCOL_VERSION: u16 = 11;
 
 pub const PROTOCOL_HEADER: &str = "x-beholder-protocol";
 
@@ -101,6 +101,10 @@ pub enum CommandKind {
     Encounter {
         campaign_id: CampaignId,
         op: EncounterOp,
+    },
+    Map {
+        campaign_id: CampaignId,
+        op: beholder_core::explore::MapOp,
     },
 }
 

@@ -6,6 +6,7 @@ pub mod compendium;
 pub mod db;
 pub mod dice;
 pub mod docs;
+pub mod explore;
 pub mod http;
 pub mod hub;
 pub mod images;

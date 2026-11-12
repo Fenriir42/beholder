@@ -117,6 +117,20 @@ pub fn compute(
                 }
                 view.pending = true;
             }
+            CommandKind::Map { campaign_id, op } => {
+                let (Some(me), Some(view)) = (
+                    &user,
+                    campaigns.iter_mut().find(|c| c.campaign.id == *campaign_id),
+                ) else {
+                    continue;
+                };
+                if let Ok(events) = op.events(&view.campaign.maps, me.id) {
+                    for e in &events {
+                        view.campaign.apply(e);
+                    }
+                }
+                view.pending = true;
+            }
             CommandKind::Dice { campaign_id, .. } => {
                 if let Some(view) = campaigns.iter_mut().find(|c| c.campaign.id == *campaign_id) {
                     view.pending_rolls.push(cmd.id);

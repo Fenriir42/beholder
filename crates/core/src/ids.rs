@@ -38,6 +38,8 @@ uuid_id!(CharacterId);
 uuid_id!(EncounterId);
 uuid_id!(CombatantId);
 uuid_id!(ShapeId);
+uuid_id!(MapId);
+uuid_id!(RoomId);
 
 impl CommandId {
     pub fn unix_millis(&self) -> Option<u64> {

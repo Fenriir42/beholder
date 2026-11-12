@@ -89,6 +89,7 @@ fn main() {
             commands::character_command,
             commands::roll_dice,
             commands::encounter_command,
+            commands::map_command,
             commands::new_ids,
             commands::encounter_as,
             commands::token_preview,

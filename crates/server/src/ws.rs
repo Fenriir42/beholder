@@ -135,10 +135,12 @@ fn open_session(
                 let touched = notes::touched_notes(conn, events.iter().map(|e| &e.event))?;
                 let fights =
                     crate::combat::touched_encounters(conn, events.iter().map(|e| &e.event))?;
+                let maps = crate::explore::touched_maps(conn, events.iter().map(|e| &e.event))?;
                 let scope = Scope {
                     settings: campaign.settings,
                     notes: &touched,
                     encounters: &fights,
+                    maps: &maps,
                 };
                 if let Some(out) = Outgoing::events(viewer, &scope, campaign_id, &events) {
                     hub.send(conn_id, &out);
@@ -292,10 +294,12 @@ fn publish(
     };
     let touched = notes::touched_notes(conn, handled.events.iter().map(|e| &e.event))?;
     let fights = crate::combat::touched_encounters(conn, handled.events.iter().map(|e| &e.event))?;
+    let maps = crate::explore::touched_maps(conn, handled.events.iter().map(|e| &e.event))?;
     let scope = Scope {
         settings: campaigns::load_settings(conn, campaign_id)?,
         notes: &touched,
         encounters: &fights,
+        maps: &maps,
     };
     // Events go to existing subscribers first, so the new member's snapshot already includes them.
     state
