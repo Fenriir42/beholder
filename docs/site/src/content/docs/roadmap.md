@@ -77,7 +77,7 @@ Measured on Linux, release builds.
 
 | Artifact | Size |
 |---|---:|
-| Interface (WASM, after `wasm-opt -Oz`) | 2.47 MB (973 KB gzipped) |
+| Interface (WASM, after `wasm-opt -Oz`) | 1.86 MB (710 KB gzipped) |
 | Desktop app binary (Linux, measured at Phase 3) | 6.1 MB |
 | Server binary | 10.2 MB |
 | SRD 5.2 download | 200 KB |

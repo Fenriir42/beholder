@@ -77,7 +77,7 @@ Mesurées sous Linux, compilations de production.
 
 | Élément | Taille |
 |---|---:|
-| Interface (WASM, après `wasm-opt -Oz`) | 2,47 Mo (973 Ko compressé) |
+| Interface (WASM, après `wasm-opt -Oz`) | 1,86 Mo (710 Ko compressé) |
 | Application de bureau (binaire Linux, mesuré à la phase 3) | 6,1 Mo |
 | Binaire du serveur | 10,2 Mo |
 | Téléchargement du SRD 5.2 | 200 Ko |
