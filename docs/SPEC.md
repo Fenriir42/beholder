@@ -230,6 +230,8 @@ The goal is a full compendium without typing everything by hand. The app bundles
   - Rooms can have a name.
 - **Floors** go up and down without limit (ground floor, +1, −1…). **Stairs** name their target floor, and the matching cell there is created and linked automatically. Each staircase is two-way or one-way in either direction; erasing one end removes both.
 - **Notes on a room or a corridor cell:** one public note (everyone who sees the map), one DM note (the DM only) and one personal note per player (that player and the DM, so the DM can tell one player something privately).
+- **Elements:** one per cell, a chest, trap, lever, statue, altar, light source or point of interest, with a short label. The DM can hide an element (a trap on a visible corridor); players never receive it, and can't replace or erase it.
+- **Battle maps from rooms (DM):** a room can be linked to an encounter, or turned into one: the room's floor plan at 1–4 battle squares per cell, walls around it, doors where corridors enter, and its elements as map objects (a hidden trap stays a hidden hazard). The link is kept from players.
 - **Hidden parts:** on a shared map the DM can hide rooms or cells and reveal them as the group explores. Hidden parts, and notes on them, never reach players, and players can't draw over or erase them. The server filters everything per player; drawing travels as small batches of cells, and a player only gets a fresh copy of a map when something is hidden or revealed.
 
 ---

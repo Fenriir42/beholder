@@ -29,6 +29,12 @@ Le panneau des étages, à gauche, montre le rez-de-chaussée et chaque étage o
 
 Pour ajouter un escalier, sélectionnez une case, tapez l'étage où il mène dans **Vers l'étage**, choisissez le **Sens** (dans les deux sens, ou à sens unique dans un sens ou dans l'autre), et cliquez sur **Escalier**. L'escalier correspondant apparaît sur cet étage, au même endroit, lié à celui-ci. Sélectionnez un escalier et cliquez sur **Y aller** pour passer à l'autre étage. Effacer un bout supprime les deux.
 
+## Éléments
+
+Sélectionnez une case et utilisez **Élément** dans le panneau latéral : choisissez un coffre, un piège, un levier, une statue, un autel, une source de lumière ou un point d'intérêt, donnez-lui une courte étiquette si vous voulez, et cliquez sur **Placer**. **Retirer l'élément** l'enlève. Chaque case a un élément, dessiné comme un petit symbole, et redessiner la case le garde.
+
+Le MJ peut cocher **Caché aux joueurs** avant de placer un élément ; un piège commence caché. Les joueurs ne voient jamais un élément caché et ne peuvent ni le remplacer ni effacer sa case.
+
 ## Notes
 
 Sélectionnez une salle (n'importe laquelle de ses cases) ou une case de couloir pour voir ses notes dans le panneau latéral :
@@ -36,6 +42,16 @@ Sélectionnez une salle (n'importe laquelle de ses cases) ou une case de couloir
 - **Note publique :** tous ceux qui voient la carte la lisent et la modifient.
 - **Note du MJ :** seul le MJ la voit.
 - **Ma note :** vous et le MJ seulement. Le MJ en voit une par joueur, c'est ainsi qu'il vous dit ce que les autres ne doivent pas savoir.
+
+## Cartes de combat à partir des salles (MJ)
+
+Sélectionnez une salle. Sous **Carte de combat**, le MJ peut :
+
+- **Rencontre liée :** lier la salle à une rencontre déjà préparée dans Combat.
+- **Créer à partir de cette salle :** créer une nouvelle rencontre dont la carte de combat est cette salle, avec des murs autour, des portes là où arrivent les couloirs, et ses éléments comme objets (un piège caché devient un danger caché). **Échelle** fixe combien de cases de combat donne une case de carte (2 par défaut, soit une case de carte de 10 ft).
+- **Ouvrir dans Combat :** aller directement à la rencontre liée.
+
+Les joueurs ne voient pas à quelle rencontre une salle est liée.
 
 ## Ce que le MJ peut cacher
 
