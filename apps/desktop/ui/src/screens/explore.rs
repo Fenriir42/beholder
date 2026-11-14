@@ -1,8 +1,9 @@
+use beholder_core::combat::EncounterOp;
 use beholder_core::explore::{
-    Anchor, Cell, CellKind, Edge, ExploreMap, FloorIndex, MAX_BATCH, MAX_NOTE, MapNote, MapOp,
-    NoteKind, Side, Way,
+    Anchor, Cell, CellKind, Edge, Element, ElementKind, ElementLabel, ExploreMap, FloorIndex,
+    MAX_BATCH, MAX_LABEL, MAX_NOTE, MapNote, MapOp, NoteKind, Side, Way, room_battle_map,
 };
-use beholder_core::{CampaignId, MapId, Role, RoomId, UserId};
+use beholder_core::{CampaignId, EncounterId, MapId, Role, RoomId, ShapeId, UserId};
 use leptos::prelude::*;
 use leptos::task::spawn_local_scoped;
 use wasm_bindgen::JsCast;
@@ -33,6 +34,7 @@ struct Ctx {
     campaign: CampaignId,
     is_dm: Memo<bool>,
     me: Memo<Option<UserId>>,
+    open_encounter: Callback<EncounterId>,
 }
 
 impl Ctx {
@@ -55,6 +57,79 @@ fn floor_label(i18n: I18n, floor: i16) -> String {
     match floor {
         0 => i18n.t("explore-ground"),
         f => i18n.tr("explore-floor", &[("n", format!("{f:+}").into())]),
+    }
+}
+
+fn element_key(k: ElementKind) -> &'static str {
+    match k {
+        ElementKind::Chest => "element-chest",
+        ElementKind::Trap => "element-trap",
+        ElementKind::Lever => "element-lever",
+        ElementKind::Statue => "element-statue",
+        ElementKind::Altar => "element-altar",
+        ElementKind::Light => "element-light",
+        ElementKind::Mark => "element-mark",
+    }
+}
+
+fn element_glyph(e: Element, x: f64, y: f64) -> AnyView {
+    let class = if e.hidden {
+        "explore-element explore-element-hidden"
+    } else {
+        "explore-element"
+    };
+    let (cx, cy) = (x + 0.5, y + 0.5);
+    match e.kind {
+        ElementKind::Chest => view! {
+            <g class=class>
+                <rect x=x + 0.22 y=y + 0.3 width="0.56" height="0.4"></rect>
+                <line x1=x + 0.22 y1=y + 0.45 x2=x + 0.78 y2=y + 0.45></line>
+            </g>
+        }
+        .into_any(),
+        ElementKind::Trap => view! {
+            <g class=class>
+                <circle cx=cx cy=cy r="0.3" class="explore-element-ring"></circle>
+                <line x1=cx - 0.18 y1=cy - 0.18 x2=cx + 0.18 y2=cy + 0.18></line>
+                <line x1=cx + 0.18 y1=cy - 0.18 x2=cx - 0.18 y2=cy + 0.18></line>
+            </g>
+        }
+        .into_any(),
+        ElementKind::Lever => view! {
+            <g class=class>
+                <line x1=cx y1=y + 0.75 x2=cx + 0.2 y2=y + 0.28></line>
+                <circle cx=cx + 0.2 cy=y + 0.28 r="0.08"></circle>
+                <line x1=cx - 0.2 y1=y + 0.75 x2=cx + 0.2 y2=y + 0.75></line>
+            </g>
+        }
+        .into_any(),
+        ElementKind::Statue => view! {
+            <g class=class>
+                <circle cx=cx cy=y + 0.32 r="0.13"></circle>
+                <rect x=cx - 0.18 y=y + 0.5 width="0.36" height="0.25"></rect>
+            </g>
+        }
+        .into_any(),
+        ElementKind::Altar => view! {
+            <g class=class>
+                <rect x=x + 0.2 y=y + 0.42 width="0.6" height="0.22"></rect>
+                <line x1=cx y1=y + 0.2 x2=cx y2=y + 0.42></line>
+            </g>
+        }
+        .into_any(),
+        ElementKind::Light => view! {
+            <g class=class>
+                <circle cx=cx cy=cy r="0.12"></circle>
+                <circle cx=cx cy=cy r="0.3" class="explore-element-ring"></circle>
+            </g>
+        }
+        .into_any(),
+        ElementKind::Mark => view! {
+            <g class=class>
+                <path d=format!("M{cx} {}L{} {cy}L{cx} {}L{} {cy}Z", y + 0.2, x + 0.8, y + 0.8, x + 0.2)></path>
+            </g>
+        }
+        .into_any(),
     }
 }
 
@@ -85,7 +160,7 @@ fn side_key(s: Side) -> &'static str {
 }
 
 #[component]
-pub fn Explore(id: CampaignId) -> impl IntoView {
+pub fn Explore(id: CampaignId, open_encounter: Callback<EncounterId>) -> impl IntoView {
     let ctx = use_app();
     let i18n = use_i18n();
     let me = Memo::new(move |_| ctx.view.with(|v| v.user.as_ref().map(|u| u.id)));
@@ -103,6 +178,7 @@ pub fn Explore(id: CampaignId) -> impl IntoView {
         campaign: id,
         is_dm,
         me,
+        open_encounter,
     };
     let list = Memo::new(move |_| {
         ctx.view.with(|v| {
@@ -348,6 +424,9 @@ fn MapView(c: Ctx, id: MapId) -> impl IntoView {
                     view! { <text x=x + 0.5 y=y + 0.5 class="explore-glyph">{glyph}</text> }
                         .into_any(),
                 );
+            }
+            if let Some(e) = cell.element {
+                out.push(element_glyph(e, x, y));
             }
             for side in Side::ALL {
                 let edge = index.edge(cell, side);
@@ -737,6 +816,9 @@ fn CellPanel(
                 CellKind::Room(_) => i18n.t("explore-room"),
                 CellKind::Stairs { .. } => i18n.t("explore-stairs"),
             });
+        let battle = room.as_ref().filter(|_| dm).map(|r| {
+            view! { <RoomBattle c=c id=id map=map room=r.id linked=r.encounter name=r.name.clone()/> }
+        });
         let room_controls = room.map(|r| {
             let rid = r.id;
             let hidden = r.hidden;
@@ -756,7 +838,9 @@ fn CellPanel(
                 <h2>{title}</h2>
                 {cell.hidden.then(|| view! { <span class="chip dm">{icons::eye()}{move || i18n.t("combat-hidden-badge")}</span> })}
                 {room_controls}
+                {battle}
                 {stairs}
+                <ElementEditor c=c id=id cell=cell/>
                 <details class="explore-edges">
                     <summary>{move || i18n.t("explore-edges")}</summary>
                     <div class="toolbar">{edges}</div>
@@ -766,5 +850,188 @@ fn CellPanel(
                 {personal}
             </aside>
         })
+    }
+}
+
+#[component]
+fn ElementEditor(c: Ctx, id: MapId, cell: Cell) -> impl IntoView {
+    let i18n = use_i18n();
+    let dm = c.is_dm.get_untracked();
+    let current = cell.element;
+    let kind = RwSignal::new(current.map_or(ElementKind::Chest, |e| e.kind));
+    let label = RwSignal::new(
+        current
+            .map(|e| e.label.as_str().to_owned())
+            .unwrap_or_default(),
+    );
+    let hidden = RwSignal::new(current.is_some_and(|e| e.hidden));
+    let at = (cell.floor, cell.x, cell.y);
+    let place = move |element: Option<Element>| {
+        c.send(MapOp::Element {
+            id,
+            floor: at.0,
+            x: at.1,
+            y: at.2,
+            element,
+        })
+    };
+    let save = move |_| {
+        let Some(text) = ElementLabel::new(&label.get_untracked()) else {
+            return;
+        };
+        place(Some(Element {
+            kind: kind.get_untracked(),
+            label: text,
+            hidden: dm && hidden.get_untracked(),
+        }));
+    };
+    view! {
+        <fieldset class="shape-editor">
+            <legend>{move || i18n.t("explore-element")}</legend>
+            {current.map(|e| view! {
+                <p class="small">
+                    <strong>{i18n.t(element_key(e.kind))}</strong>
+                    {(!e.label.as_str().is_empty()).then(|| format!(" · {}", e.label.as_str()))}
+                    {e.hidden.then(|| view! { " " <span class="chip dm">{icons::eye()}{move || i18n.t("combat-hidden-badge")}</span> })}
+                </p>
+            })}
+            <div class="toolbar">
+                <select aria-label=move || i18n.t("explore-element")
+                    on:change=move |ev| {
+                        let picked = event_target_value(&ev).parse::<usize>().ok().and_then(|i| ElementKind::ALL.get(i).copied());
+                        if let Some(k) = picked {
+                            kind.set(k);
+                            if dm && k == ElementKind::Trap { hidden.set(true); }
+                        }
+                    }>
+                    {ElementKind::ALL.iter().enumerate().map(|(i, k)| view! {
+                        <option value=i.to_string() selected=kind.get_untracked() == *k>{i18n.t(element_key(*k))}</option>
+                    }).collect_view()}
+                </select>
+                <input type="text" class="grow" maxlength=MAX_LABEL bind:value=label
+                    placeholder=move || i18n.t("map-shape-label") aria-label=move || i18n.t("map-shape-label")/>
+                {dm.then(|| view! {
+                    <label class="choice small">
+                        <input type="checkbox" bind:checked=hidden/>
+                        {move || i18n.t("combat-hide")}
+                    </label>
+                })}
+            </div>
+            <div class="toolbar">
+                <button type="button" on:click=save>{move || i18n.t("explore-element-place")}</button>
+                {current.is_some().then(|| view! {
+                    <button type="button" class="ghost" on:click=move |_| place(None)>{move || i18n.t("explore-element-remove")}</button>
+                })}
+            </div>
+        </fieldset>
+    }
+}
+
+#[component]
+fn RoomBattle(
+    c: Ctx,
+    id: MapId,
+    map: Memo<Option<ExploreMap>>,
+    room: RoomId,
+    linked: Option<EncounterId>,
+    name: String,
+) -> impl IntoView {
+    let ctx = use_app();
+    let i18n = use_i18n();
+    let encounters = Memo::new(move |_| {
+        ctx.view.with(|v| {
+            v.campaigns
+                .iter()
+                .find(|x| x.campaign.id == c.campaign)
+                .map(|x| {
+                    x.campaign
+                        .encounters
+                        .iter()
+                        .map(|e| (e.id, e.name.clone()))
+                        .collect::<Vec<_>>()
+                })
+                .unwrap_or_default()
+        })
+    });
+    let scale = RwSignal::new(2_u8);
+    let busy = RwSignal::new(false);
+    let link = move |encounter: Option<EncounterId>| {
+        c.send(MapOp::LinkRoom {
+            id,
+            room,
+            encounter,
+        })
+    };
+    let title = if name.trim().is_empty() {
+        i18n.t("explore-room")
+    } else {
+        name.clone()
+    };
+    let create = move |_| {
+        let Some(m) = map.get_untracked() else {
+            return;
+        };
+        let title = title.clone();
+        let s = scale.get_untracked();
+        busy.set(true);
+        spawn_local_scoped(async move {
+            let shape_ids = fresh::<ShapeId>(beholder_core::combat::MAX_SHAPES).await;
+            let encounter = fresh::<EncounterId>(1).await.into_iter().next();
+            busy.set(false);
+            let (Some(encounter), Some(layout)) = (
+                encounter,
+                room_battle_map(&m, room, s, &mut shape_ids.into_iter()),
+            ) else {
+                use_app().notify("explore-too-big");
+                return;
+            };
+            crate::screens::combat::send(
+                c.campaign,
+                EncounterOp::Build {
+                    id: encounter,
+                    name: title,
+                    width: layout.width,
+                    height: layout.height,
+                    shapes: layout.shapes,
+                },
+            );
+            link(Some(encounter));
+        });
+    };
+    let linked_name = move || {
+        let e = linked?;
+        encounters.with(|l| l.iter().find(|(i, _)| *i == e).map(|(_, n)| n.clone()))
+    };
+    view! {
+        <fieldset class="shape-editor">
+            <legend>{move || i18n.t("explore-battle")}</legend>
+            {move || match (linked, linked_name()) {
+                (Some(e), Some(n)) => view! {
+                    <div class="toolbar">
+                        <span class="grow small">{n}</span>
+                        <button type="button" class="primary" on:click=move |_| c.open_encounter.run(e)>{move || i18n.t("explore-battle-open")}</button>
+                    </div>
+                }.into_any(),
+                _ => view! { <p class="muted small">{move || i18n.t("explore-battle-none")}</p> }.into_any(),
+            }}
+            <label class="filter"><span>{move || i18n.t("explore-battle-link")}</span>
+                <select on:change=move |ev| link(event_target_value(&ev).parse().ok().map(EncounterId))>
+                    <option value="" selected=linked.is_none()>{move || i18n.t("explore-battle-unlinked")}</option>
+                    {move || encounters.get().into_iter().map(|(e, n)| view! {
+                        <option value=e.to_string() selected=linked == Some(e)>{n}</option>
+                    }).collect_view()}
+                </select>
+            </label>
+            <div class="toolbar">
+                <label class="filter"><span>{move || i18n.t("explore-battle-scale")}</span>
+                    <select on:change=move |ev| scale.set(event_target_value(&ev).parse().unwrap_or(2))>
+                        {[1u8, 2, 3, 4].into_iter().map(|n| view! {
+                            <option value=n.to_string() selected=n == 2>{i18n.tr("explore-battle-squares", &[("n", n.into())])}</option>
+                        }).collect_view()}
+                    </select>
+                </label>
+                <button type="button" disabled=move || busy.get() on:click=create>{move || i18n.t("explore-battle-create")}</button>
+            </div>
+        </fieldset>
     }
 }

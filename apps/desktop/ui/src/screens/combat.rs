@@ -205,7 +205,7 @@ impl Tracker {
 }
 
 #[component]
-pub fn Combat(id: CampaignId) -> impl IntoView {
+pub fn Combat(id: CampaignId, focus: RwSignal<Option<EncounterId>>) -> impl IntoView {
     let ctx = use_app();
     let i18n = use_i18n();
     let is_dm = Memo::new(move |_| {
@@ -276,7 +276,7 @@ pub fn Combat(id: CampaignId) -> impl IntoView {
         })
     });
     let follow = RwSignal::new(false);
-    let selected = RwSignal::new(None::<EncounterId>);
+    let selected = RwSignal::new(focus.get_untracked());
     let current = Memo::new(move |_| {
         encounters.with(|list| {
             selected

@@ -222,6 +222,13 @@ pub enum EncounterOp {
         combatant: CombatantId,
         used: TurnUse,
     },
+    Build {
+        id: EncounterId,
+        name: String,
+        width: u16,
+        height: u16,
+        shapes: Vec<Shape>,
+    },
 }
 
 pub fn health(hp: HitPoints) -> Health {
@@ -476,7 +483,8 @@ impl EncounterOp {
             | Self::RemoveShape { id, .. }
             | Self::MoveShape { id, .. }
             | Self::Settings { id, .. }
-            | Self::UseTurn { id, .. } => *id,
+            | Self::UseTurn { id, .. }
+            | Self::Build { id, .. } => *id,
         }
     }
 
@@ -490,6 +498,29 @@ impl EncounterOp {
                 return Err(ValidationError::Length);
             }
             let e = Encounter::new(*id, name.trim().to_owned());
+            return if e.valid() {
+                Ok(vec![saved(e)])
+            } else {
+                Err(ValidationError::Length)
+            };
+        }
+        if let Self::Build {
+            id,
+            name,
+            width,
+            height,
+            shapes,
+        } = self
+        {
+            if current.is_some() || encounters.len() >= MAX_ENCOUNTERS {
+                return Err(ValidationError::Length);
+            }
+            let e = Encounter {
+                width: *width,
+                height: *height,
+                shapes: shapes.clone(),
+                ..Encounter::new(*id, name.trim().to_owned())
+            };
             return if e.valid() {
                 Ok(vec![saved(e)])
             } else {
@@ -629,7 +660,10 @@ impl EncounterOp {
                 e.locked = *locked;
                 e.live_drag = *live_drag;
             }
-            Self::Create { .. } | Self::Delete { .. } | Self::MoveShape { .. } => {}
+            Self::Create { .. }
+            | Self::Build { .. }
+            | Self::Delete { .. }
+            | Self::MoveShape { .. } => {}
         }
         if let Self::PutCombatant { combatant, .. } = self {
             for s in &mut e.shapes {

@@ -149,6 +149,11 @@ mod tests {
             kind,
             edges: [Edge::Auto, Edge::Door, Edge::Wall, Edge::Open],
             hidden: x == 2,
+            element: (x == 1).then(|| beholder_core::explore::Element {
+                kind: beholder_core::explore::ElementKind::Trap,
+                label: beholder_core::explore::ElementLabel::new("Pit").unwrap(),
+                hidden: true,
+            }),
         };
         vec![
             CampaignEvent::MapSaved {
@@ -165,6 +170,7 @@ mod tests {
                     id: room_id(),
                     name: "Vault".into(),
                     hidden: false,
+                    encounter: Some(encounter().id),
                 },
             },
             CampaignEvent::CellsSet {
@@ -628,6 +634,13 @@ mod tests {
                 live_drag: true,
             },
             beholder_core::combat::EncounterOp::NextTurn { id: encounter().id },
+            beholder_core::combat::EncounterOp::Build {
+                id: encounter().id,
+                name: "Vault".into(),
+                width: 8,
+                height: 6,
+                shapes: encounter().shapes,
+            },
             beholder_core::combat::EncounterOp::UseTurn {
                 id: encounter().id,
                 combatant: encounter().combatants[0].id,
@@ -713,6 +726,18 @@ mod tests {
                 id,
                 room: room_id(),
                 name: "Treasury".into(),
+            },
+            MapOp::Element {
+                id,
+                floor: 0,
+                x: 0,
+                y: 0,
+                element: None,
+            },
+            MapOp::LinkRoom {
+                id,
+                room: room_id(),
+                encounter: Some(encounter().id),
             },
             MapOp::Note {
                 id,

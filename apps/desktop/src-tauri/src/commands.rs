@@ -1063,7 +1063,7 @@ pub fn map_command(
 
 #[tauri::command(rename_all = "snake_case")]
 pub fn new_ids(count: usize) -> Vec<String> {
-    (0..count.min(100))
+    (0..count.min(beholder_core::combat::MAX_SHAPES))
         .map(|_| uuid::Uuid::now_v7().to_string())
         .collect()
 }

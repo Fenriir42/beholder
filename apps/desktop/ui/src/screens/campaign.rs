@@ -1,4 +1,6 @@
-use beholder_core::{CampaignId, CampaignSettings, CharacterId, CombatVisibility, NoteId, Role};
+use beholder_core::{
+    CampaignId, CampaignSettings, CharacterId, CombatVisibility, EncounterId, NoteId, Role,
+};
 use beholder_ipc::CampaignView;
 use leptos::prelude::*;
 use leptos::task::spawn_local;
@@ -59,6 +61,11 @@ pub fn CampaignScreen(id: CampaignId) -> impl IntoView {
     let section = RwSignal::new(Section::Home);
     let selected_note = RwSignal::new(None::<NoteId>);
     let selected_character = RwSignal::new(None::<CharacterId>);
+    let combat_focus = RwSignal::new(None::<EncounterId>);
+    let open_encounter = Callback::new(move |id: EncounterId| {
+        combat_focus.set(Some(id));
+        section.set(Section::Combat);
+    });
     let open_character = Callback::new(move |id: CharacterId| {
         selected_character.set(Some(id));
         section.set(Section::Sheet);
@@ -136,8 +143,8 @@ pub fn CampaignScreen(id: CampaignId) -> impl IntoView {
                     Section::Notes => view! { <Notes id=id selected=selected_note/> }.into_any(),
                     Section::Compendium => view! { <Compendium id=id/> }.into_any(),
                     Section::Dice => view! { <DiceLog id=id/> }.into_any(),
-                    Section::Combat => view! { <Combat id=id/> }.into_any(),
-                    Section::Maps => view! { <Explore id=id/> }.into_any(),
+                    Section::Combat => view! { <Combat id=id focus=combat_focus/> }.into_any(),
+                    Section::Maps => view! { <Explore id=id open_encounter=open_encounter/> }.into_any(),
                 }}
             </div>
         </div>

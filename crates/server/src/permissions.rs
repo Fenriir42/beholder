@@ -3,7 +3,7 @@ use std::collections::HashMap;
 use beholder_core::character::{Character, HitPoints};
 use beholder_core::combat::{Encounter, Shape, ShapeKind, Source, health};
 use beholder_core::dice::{RollRecord, Visibility};
-use beholder_core::explore::{Anchor, Cell, CellKind, ExploreMap, MapMeta, MapOp, NoteKind};
+use beholder_core::explore::{Anchor, Cell, CellKind, ExploreMap, MapMeta, MapOp, NoteKind, Room};
 use beholder_core::{
     Audience, Campaign, CampaignEvent, CampaignId, CampaignOp, CampaignSettings, CombatVisibility,
     EncounterId, MapId, Note, NoteId, Role, Seq, ShapeId, UserId,
@@ -81,6 +81,20 @@ fn anchor_visible(map: &ExploreMap, anchor: Anchor) -> bool {
     }
 }
 
+fn player_cell(c: &Cell) -> Cell {
+    Cell {
+        element: c.element.filter(|e| !e.hidden),
+        ..*c
+    }
+}
+
+fn player_room(r: &Room) -> Room {
+    Room {
+        encounter: None,
+        ..r.clone()
+    }
+}
+
 pub fn map_for(viewer: Viewer, map: &ExploreMap) -> Option<ExploreMap> {
     if viewer.role == Role::Dm {
         return Some(map.clone());
@@ -90,8 +104,18 @@ pub fn map_for(viewer: Viewer, map: &ExploreMap) -> Option<ExploreMap> {
     }
     Some(ExploreMap {
         meta: map.meta.clone(),
-        rooms: map.rooms.iter().filter(|r| !r.hidden).cloned().collect(),
-        cells: map.cells.iter().filter(|c| !c.hidden).copied().collect(),
+        rooms: map
+            .rooms
+            .iter()
+            .filter(|r| !r.hidden)
+            .map(player_room)
+            .collect(),
+        cells: map
+            .cells
+            .iter()
+            .filter(|c| !c.hidden)
+            .map(player_cell)
+            .collect(),
         notes: map
             .notes
             .iter()
@@ -126,7 +150,13 @@ pub fn check_map_op(viewer: Viewer, maps: &[ExploreMap], op: &MapOp) -> Result<(
     let owner_only = matches!(op, MapOp::Rename { .. } | MapOp::Delete { .. });
     let dm_only = matches!(
         op,
-        MapOp::Share { .. } | MapOp::Hide { .. } | MapOp::HideRoom { .. }
+        MapOp::Share { .. } | MapOp::Hide { .. } | MapOp::HideRoom { .. } | MapOp::LinkRoom { .. }
+    ) || matches!(
+        op,
+        MapOp::Element {
+            element: Some(e),
+            ..
+        } if e.hidden
     );
     if dm_only || hidden_paint || (owner_only && map.meta.owner != viewer.user) {
         return Err(RejectReason::Forbidden);
@@ -143,9 +173,11 @@ pub fn check_map_op(viewer: Viewer, maps: &[ExploreMap], op: &MapOp) -> Result<(
         })
         .collect();
     touched.extend(partners);
-    let hits_hidden = touched
-        .iter()
-        .any(|&(f, x, y)| map.cell(f, x, y).is_some_and(|c| c.hidden));
+    let removes_cells = matches!(op, MapOp::Erase { .. } | MapOp::Element { .. });
+    let hits_hidden = touched.iter().any(|&(f, x, y)| {
+        map.cell(f, x, y)
+            .is_some_and(|c| c.hidden || (removes_cells && c.element.is_some_and(|e| e.hidden)))
+    });
     let hidden_room = |r| map.rooms.iter().any(|x| x.id == r && x.hidden);
     let bad = hits_hidden
         || match op {
@@ -206,7 +238,10 @@ fn map_event_for(
             if cells.iter().any(|c| c.hidden) || reveals_notes {
                 replaced(viewer, m)
             } else {
-                Some(event.clone())
+                Some(CampaignEvent::CellsSet {
+                    map: *map,
+                    cells: cells.iter().map(player_cell).collect(),
+                })
             }
         }
         CampaignEvent::RoomSaved { map, room } => {
@@ -218,7 +253,10 @@ fn map_event_for(
             if room.hidden || has_notes {
                 replaced(viewer, m)
             } else {
-                Some(event.clone())
+                Some(CampaignEvent::RoomSaved {
+                    map: *map,
+                    room: player_room(room),
+                })
             }
         }
         CampaignEvent::MapNoteSaved { map, note } => {
@@ -706,7 +744,14 @@ mod tests {
             kind,
             edges: [Edge::Auto; 4],
             hidden,
+            element: None,
         };
+        let trap = beholder_core::explore::Element {
+            kind: beholder_core::explore::ElementKind::Trap,
+            label: beholder_core::explore::ElementLabel::new("Pit").unwrap(),
+            hidden: true,
+        };
+        let battle = EncounterId(Uuid::from_bytes([8; 16]));
         let note = |anchor, kind| MapNote {
             anchor,
             kind,
@@ -724,15 +769,21 @@ mod tests {
                     id: room,
                     name: "Hall".into(),
                     hidden: false,
+                    encounter: Some(battle),
                 },
                 Room {
                     id: vault,
                     name: "Vault".into(),
                     hidden: true,
+                    encounter: None,
                 },
             ],
             cells: vec![
                 cell(0, CellKind::Corridor, false),
+                Cell {
+                    element: Some(trap),
+                    ..cell(5, CellKind::Corridor, false)
+                },
                 cell(1, CellKind::Room(room), false),
                 cell(2, CellKind::Room(vault), true),
                 cell(3, CellKind::Corridor, true),
@@ -756,11 +807,15 @@ mod tests {
         let dm_view = map_for(v(DM), &map).unwrap();
         assert_eq!(
             (dm_view.cells.len(), dm_view.notes.len()),
-            (5, 5),
+            (6, 5),
             "the DM sees it all"
         );
+        assert_eq!(dm_view.rooms[0].encounter, Some(battle));
+        assert_eq!(dm_view.cell(0, 5, 0).unwrap().element, Some(trap));
         let p1 = map_for(v(P1), &map).unwrap();
-        assert_eq!(p1.cells.len(), 3, "hidden cells never reach players");
+        assert_eq!(p1.cells.len(), 4, "hidden cells never reach players");
+        assert_eq!(p1.cell(0, 5, 0).unwrap().element, None, "nor hidden traps");
+        assert_eq!(p1.rooms[0].encounter, None, "nor the DM's battle-map links");
         assert_eq!(p1.rooms.len(), 1, "nor hidden rooms");
         let kinds: Vec<NoteKind> = p1.notes.iter().map(|n| n.kind).collect();
         assert_eq!(
@@ -824,6 +879,64 @@ mod tests {
             Err(RejectReason::Forbidden),
             "erasing stairs would remove their hidden other end"
         );
+        let element = |x, hidden| MapOp::Element {
+            id: map_id,
+            floor: 0,
+            x,
+            y: 0,
+            element: Some(beholder_core::explore::Element { hidden, ..trap }),
+        };
+        assert_eq!(
+            check(P2, element(0, false)),
+            Ok(()),
+            "players place visible elements"
+        );
+        assert_eq!(
+            check(P2, element(0, true)),
+            Err(RejectReason::Forbidden),
+            "only the DM hides them"
+        );
+        assert_eq!(
+            check(P2, element(5, false)),
+            Err(RejectReason::Forbidden),
+            "a hidden trap can't be replaced"
+        );
+        assert_eq!(
+            check(
+                P2,
+                MapOp::Erase {
+                    id: map_id,
+                    floor: 0,
+                    cells: vec![(5, 0)]
+                }
+            ),
+            Err(RejectReason::Forbidden),
+            "nor erased with its cell"
+        );
+        assert_eq!(
+            check(
+                P2,
+                MapOp::Corridor {
+                    id: map_id,
+                    floor: 0,
+                    cells: vec![(5, 0)],
+                    hidden: false
+                }
+            ),
+            Ok(()),
+            "redrawing the cell keeps the trap"
+        );
+        let link = MapOp::LinkRoom {
+            id: map_id,
+            room,
+            encounter: None,
+        };
+        assert_eq!(
+            check(P1, link.clone()),
+            Err(RejectReason::Forbidden),
+            "linking is the DM's"
+        );
+        assert_eq!(check(DM, link), Ok(()));
         let hide = MapOp::HideRoom {
             id: map_id,
             room,
@@ -933,6 +1046,35 @@ mod tests {
             Some(plain.clone()),
             "ordinary drawing stays small"
         );
+        let with_trap = CampaignEvent::CellsSet {
+            map: map_id,
+            cells: vec![Cell {
+                element: Some(trap),
+                ..cell(8, CellKind::Corridor, false)
+            }],
+        };
+        match event_for(v(P2), &scope, &with_trap) {
+            Some(CampaignEvent::CellsSet { cells, .. }) => {
+                assert_eq!(
+                    cells[0].element, None,
+                    "a hidden trap is stripped from the cell"
+                )
+            }
+            other => panic!("expected the cell without its trap, got {other:?}"),
+        }
+        let linked = CampaignEvent::RoomSaved {
+            map: map_id,
+            room: Room {
+                id: RoomId(Uuid::from_bytes([4; 16])),
+                name: "Crypt".into(),
+                hidden: false,
+                encounter: Some(battle),
+            },
+        };
+        match event_for(v(P2), &scope, &linked) {
+            Some(CampaignEvent::RoomSaved { room, .. }) => assert_eq!(room.encounter, None),
+            other => panic!("expected the room without its link, got {other:?}"),
+        }
         let off = CampaignEvent::MapSaved {
             meta: unshared.meta.clone(),
         };

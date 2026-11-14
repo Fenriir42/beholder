@@ -3,7 +3,8 @@ use std::collections::HashMap;
 use serde::{Deserialize, Serialize};
 
 use crate::campaign::CampaignEvent;
-use crate::ids::{MapId, RoomId, UserId};
+use crate::combat::{Colour, Door, MAX_MAP, MAX_SHAPES, Object, Shape, ShapeKind};
+use crate::ids::{EncounterId, MapId, RoomId, ShapeId, UserId};
 use crate::user::ValidationError;
 
 pub const MAX_MAPS: usize = 50;
@@ -90,6 +91,61 @@ pub struct Cell {
     pub kind: CellKind,
     pub edges: [Edge; 4],
     pub hidden: bool,
+    pub element: Option<Element>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ElementKind {
+    Chest,
+    Trap,
+    Lever,
+    Statue,
+    Altar,
+    Light,
+    Mark,
+}
+
+impl ElementKind {
+    pub const ALL: [Self; 7] = [
+        Self::Chest,
+        Self::Trap,
+        Self::Lever,
+        Self::Statue,
+        Self::Altar,
+        Self::Light,
+        Self::Mark,
+    ];
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Element {
+    pub kind: ElementKind,
+    pub label: ElementLabel,
+    pub hidden: bool,
+}
+
+pub const MAX_LABEL: usize = 24;
+
+// Fixed size keeps Cell `Copy`; text is UTF-8, zero-padded.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ElementLabel([u8; MAX_LABEL]);
+
+impl ElementLabel {
+    pub fn new(s: &str) -> Option<Self> {
+        let s = s.trim();
+        let bytes = s.as_bytes();
+        if bytes.len() > MAX_LABEL {
+            return None;
+        }
+        let mut out = [0; MAX_LABEL];
+        out[..bytes.len()].copy_from_slice(bytes);
+        Some(Self(out))
+    }
+
+    pub fn as_str(&self) -> &str {
+        let end = self.0.iter().position(|b| *b == 0).unwrap_or(MAX_LABEL);
+        std::str::from_utf8(&self.0[..end]).unwrap_or("")
+    }
 }
 
 impl Cell {
@@ -110,6 +166,7 @@ pub struct Room {
     pub id: RoomId,
     pub name: String,
     pub hidden: bool,
+    pub encounter: Option<EncounterId>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -221,6 +278,18 @@ pub enum MapOp {
     Note {
         id: MapId,
         note: MapNote,
+    },
+    Element {
+        id: MapId,
+        floor: i16,
+        x: i32,
+        y: i32,
+        element: Option<Element>,
+    },
+    LinkRoom {
+        id: MapId,
+        room: RoomId,
+        encounter: Option<EncounterId>,
     },
 }
 
@@ -354,6 +423,137 @@ impl ExploreMap {
     }
 }
 
+pub struct BattleLayout {
+    pub width: u16,
+    pub height: u16,
+    pub shapes: Vec<Shape>,
+}
+
+fn element_shape(e: &Element) -> (ShapeKind, Colour) {
+    match e.kind {
+        ElementKind::Chest => (ShapeKind::Object(Object::Chest), Colour::Palette(6)),
+        ElementKind::Lever => (ShapeKind::Object(Object::Lever), Colour::Palette(6)),
+        ElementKind::Statue => (ShapeKind::Object(Object::Statue), Colour::Palette(6)),
+        ElementKind::Light => (ShapeKind::Object(Object::Light), Colour::Palette(2)),
+        ElementKind::Trap => (ShapeKind::Hazard, Colour::Palette(1)),
+        ElementKind::Altar | ElementKind::Mark => (ShapeKind::Zone, Colour::Palette(5)),
+    }
+}
+
+pub fn room_battle_map(
+    map: &ExploreMap,
+    room: RoomId,
+    scale: u8,
+    ids: &mut impl Iterator<Item = ShapeId>,
+) -> Option<BattleLayout> {
+    let cells: Vec<&Cell> = map
+        .cells
+        .iter()
+        .filter(|c| c.kind == CellKind::Room(room))
+        .collect();
+    let floor = cells.first()?.floor;
+    let cells: Vec<&Cell> = cells.into_iter().filter(|c| c.floor == floor).collect();
+    let s = i32::from(scale.clamp(1, 4));
+    let x0 = cells.iter().map(|c| c.x).min()? - 1;
+    let y0 = cells.iter().map(|c| c.y).min()? - 1;
+    let x1 = cells.iter().map(|c| c.x).max()? + 1;
+    let y1 = cells.iter().map(|c| c.y).max()? + 1;
+    let (cols, rows) = (x1 - x0 + 1, y1 - y0 + 1);
+    let width = u16::try_from(cols * s).ok().filter(|w| *w <= MAX_MAP)?;
+    let height = u16::try_from(rows * s).ok().filter(|h| *h <= MAX_MAP)?;
+    let index = FloorIndex::new(map, floor);
+    let mut open: Vec<(i32, i32)> = cells.iter().map(|c| (c.x, c.y)).collect();
+    let mut doors = Vec::new();
+    for c in &cells {
+        for side in Side::ALL {
+            let (dx, dy) = side.delta();
+            let at = (c.x + dx, c.y + dy);
+            let Some(n) = index.get(at.0, at.1) else {
+                continue;
+            };
+            if n.room() == Some(room) {
+                continue;
+            }
+            match index.edge(c, side) {
+                Edge::Open => open.push(at),
+                Edge::Door => {
+                    open.push(at);
+                    doors.push(at);
+                }
+                Edge::Auto | Edge::Wall => {}
+            }
+        }
+    }
+    let local = |(x, y): (i32, i32)| -> Option<(i16, i16)> {
+        Some((
+            i16::try_from((x - x0) * s).ok()?,
+            i16::try_from((y - y0) * s).ok()?,
+        ))
+    };
+    let size = u8::try_from(s).ok()?;
+    let base = |id: ShapeId, kind, (x, y): (i16, i16), colour| Shape {
+        id,
+        kind,
+        x,
+        y,
+        w: size,
+        h: size,
+        label: String::new(),
+        colour,
+        hidden: false,
+        combatant: None,
+        owner: None,
+        note: String::new(),
+    };
+    let mut shapes = Vec::new();
+    for y in y0..=y1 {
+        let mut x = x0;
+        while x <= x1 {
+            if open.contains(&(x, y)) {
+                x += 1;
+                continue;
+            }
+            let start = x;
+            while x <= x1 && !open.contains(&(x, y)) && x - start < 50 {
+                x += 1;
+            }
+            let w = u8::try_from((x - start) * s).ok()?;
+            shapes.push(Shape {
+                w,
+                ..base(
+                    ids.next()?,
+                    ShapeKind::Wall,
+                    local((start, y))?,
+                    Colour::Palette(0),
+                )
+            });
+        }
+    }
+    for at in doors {
+        shapes.push(base(
+            ids.next()?,
+            ShapeKind::Object(Object::Door(Door::Closed)),
+            local(at)?,
+            Colour::Palette(6),
+        ));
+    }
+    for c in &cells {
+        if let Some(e) = &c.element {
+            let (kind, colour) = element_shape(e);
+            shapes.push(Shape {
+                label: e.label.as_str().to_owned(),
+                hidden: e.hidden,
+                ..base(ids.next()?, kind, local((c.x, c.y))?, colour)
+            });
+        }
+    }
+    (shapes.len() <= MAX_SHAPES).then_some(BattleLayout {
+        width,
+        height,
+        shapes,
+    })
+}
+
 struct Draft<'a> {
     map: &'a ExploreMap,
     set: HashMap<(i16, i32, i32), Cell>,
@@ -394,7 +594,9 @@ impl<'a> Draft<'a> {
 
     fn put(&mut self, kind: CellKind, at: (i16, i32, i32), hidden: bool) {
         self.release(at);
-        let edges = self.current(at).map_or([Edge::Auto; 4], |c| c.edges);
+        let (edges, element) = self
+            .current(at)
+            .map_or(([Edge::Auto; 4], None), |c| (c.edges, c.element));
         self.cleared.retain(|c| *c != at);
         self.set.insert(
             at,
@@ -405,6 +607,7 @@ impl<'a> Draft<'a> {
                 kind,
                 edges,
                 hidden,
+                element,
             },
         );
     }
@@ -472,7 +675,9 @@ impl MapOp {
             | Self::Hide { id, .. }
             | Self::HideRoom { id, .. }
             | Self::RenameRoom { id, .. }
-            | Self::Note { id, .. } => *id,
+            | Self::Note { id, .. }
+            | Self::Element { id, .. }
+            | Self::LinkRoom { id, .. } => *id,
         }
     }
 
@@ -484,6 +689,7 @@ impl MapOp {
             | Self::Hide { floor, cells, .. } => {
                 cells.iter().map(|(x, y)| (*floor, *x, *y)).collect()
             }
+            Self::Element { floor, x, y, .. } => vec![(*floor, *x, *y)],
             Self::Edge {
                 floor, x, y, side, ..
             } => {
@@ -571,20 +777,49 @@ impl MapOp {
                     draft.put(CellKind::Room(*room), (*floor, *x, *y), *hidden);
                 }
                 let mut events = draft.events(id)?;
-                let kept_hidden = map
-                    .rooms
-                    .iter()
-                    .find(|r| r.id == *room)
-                    .map_or(*hidden, |r| r.hidden);
+                let existing = map.rooms.iter().find(|r| r.id == *room);
                 events.push(CampaignEvent::RoomSaved {
                     map: id,
                     room: Room {
                         id: *room,
                         name: name.trim().to_owned(),
-                        hidden: kept_hidden,
+                        hidden: existing.map_or(*hidden, |r| r.hidden),
+                        encounter: existing.and_then(|r| r.encounter),
                     },
                 });
                 return Ok(events);
+            }
+            Self::Element {
+                floor,
+                x,
+                y,
+                element,
+                ..
+            } => {
+                let c = map.cell(*floor, *x, *y).ok_or(ValidationError::Length)?;
+                draft.set.insert(
+                    c.at(),
+                    Cell {
+                        element: *element,
+                        ..*c
+                    },
+                );
+            }
+            Self::LinkRoom {
+                room, encounter, ..
+            } => {
+                let r = map
+                    .rooms
+                    .iter()
+                    .find(|r| r.id == *room)
+                    .ok_or(ValidationError::Length)?;
+                return Ok(vec![CampaignEvent::RoomSaved {
+                    map: id,
+                    room: Room {
+                        encounter: *encounter,
+                        ..r.clone()
+                    },
+                }]);
             }
             Self::Erase { floor, cells, .. } => {
                 for (x, y) in cells {
@@ -919,6 +1154,147 @@ mod tests {
             hidden: false,
         };
         assert!(same.events(&maps, user(9)).is_err());
+    }
+
+    #[test]
+    fn elements_stay_put_and_rooms_become_battle_maps() {
+        let (mut maps, id) = setup();
+        let room = RoomId(Uuid::from_bytes([5; 16]));
+        run(
+            &mut maps,
+            MapOp::Room {
+                id,
+                room,
+                name: "Vault".into(),
+                floor: 0,
+                cells: vec![(0, 0), (1, 0), (0, 1), (1, 1)],
+                hidden: false,
+            },
+        );
+        run(
+            &mut maps,
+            MapOp::Corridor {
+                id,
+                floor: 0,
+                cells: vec![(0, -1), (0, -2)],
+                hidden: false,
+            },
+        );
+        run(
+            &mut maps,
+            MapOp::Edge {
+                id,
+                floor: 0,
+                x: 0,
+                y: 0,
+                side: Side::North,
+                edge: Edge::Door,
+            },
+        );
+        let element = |kind, label: &str, hidden| Element {
+            kind,
+            label: ElementLabel::new(label).unwrap(),
+            hidden,
+        };
+        let place = |x, y, e| MapOp::Element {
+            id,
+            floor: 0,
+            x,
+            y,
+            element: Some(e),
+        };
+        run(
+            &mut maps,
+            place(1, 1, element(ElementKind::Chest, "Gold", false)),
+        );
+        run(
+            &mut maps,
+            place(0, 1, element(ElementKind::Trap, "Pit", true)),
+        );
+        run(
+            &mut maps,
+            MapOp::Room {
+                id,
+                room,
+                name: "Treasury".into(),
+                floor: 0,
+                cells: vec![(1, 1)],
+                hidden: false,
+            },
+        );
+        let chest = maps[0].cell(0, 1, 1).unwrap().element.unwrap();
+        assert_eq!(
+            (chest.kind, chest.label.as_str()),
+            (ElementKind::Chest, "Gold"),
+            "redrawing a cell keeps its element"
+        );
+        assert!(
+            place(9, 9, element(ElementKind::Mark, "x", false))
+                .events(&maps, user(9))
+                .is_err(),
+            "elements go on drawn cells"
+        );
+        assert!(ElementLabel::new(&"x".repeat(MAX_LABEL + 1)).is_none());
+        let encounter = EncounterId(Uuid::from_bytes([7; 16]));
+        run(
+            &mut maps,
+            MapOp::LinkRoom {
+                id,
+                room,
+                encounter: Some(encounter),
+            },
+        );
+        run(
+            &mut maps,
+            MapOp::RenameRoom {
+                id,
+                room,
+                name: "Hoard".into(),
+            },
+        );
+        assert_eq!(
+            maps[0].rooms[0].encounter,
+            Some(encounter),
+            "the link survives a rename"
+        );
+        let mut ids = (1..=200u8).map(|n| ShapeId(Uuid::from_bytes([n; 16])));
+        let layout = room_battle_map(&maps[0], room, 2, &mut ids).unwrap();
+        assert_eq!(
+            (layout.width, layout.height),
+            (8, 8),
+            "the room plus a ring, two squares per cell"
+        );
+        let kinds: Vec<ShapeKind> = layout.shapes.iter().map(|s| s.kind).collect();
+        assert!(kinds.contains(&ShapeKind::Object(Object::Door(Door::Closed))));
+        assert!(kinds.contains(&ShapeKind::Object(Object::Chest)));
+        let trap = layout
+            .shapes
+            .iter()
+            .find(|s| s.kind == ShapeKind::Hazard)
+            .unwrap();
+        assert!(trap.hidden, "a hidden trap stays hidden on the battle map");
+        let walls: u32 = layout
+            .shapes
+            .iter()
+            .filter(|s| s.kind == ShapeKind::Wall)
+            .map(|s| u32::from(s.w) * u32::from(s.h))
+            .sum();
+        assert_eq!(
+            walls,
+            64 - 16 - 4,
+            "everything but the room and its doorway is wall"
+        );
+        let build = crate::combat::EncounterOp::Build {
+            id: encounter,
+            name: "Hoard".into(),
+            width: layout.width,
+            height: layout.height,
+            shapes: layout.shapes,
+        };
+        let events = build.events(&[]).unwrap();
+        assert!(
+            matches!(&events[..], [CampaignEvent::EncounterSaved { encounter }] if encounter.shapes.len() == kinds.len())
+        );
     }
 
     #[test]
