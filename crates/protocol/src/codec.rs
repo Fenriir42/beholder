@@ -162,6 +162,7 @@ mod tests {
                     name: "Crypt".into(),
                     shared: true,
                     owner: uid(2),
+                    fog: false,
                 },
             },
             CampaignEvent::RoomSaved {
@@ -212,6 +213,7 @@ mod tests {
                     name: "Sewers".into(),
                     shared: true,
                     owner: uid(1),
+                    fog: false,
                 })),
             },
         ]
@@ -734,6 +736,8 @@ mod tests {
                 y: 0,
                 element: None,
             },
+            MapOp::Fog { id, fog: true },
+            MapOp::Cover { id, hidden: true },
             MapOp::LinkRoom {
                 id,
                 room: room_id(),

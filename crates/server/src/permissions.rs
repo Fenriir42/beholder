@@ -150,7 +150,12 @@ pub fn check_map_op(viewer: Viewer, maps: &[ExploreMap], op: &MapOp) -> Result<(
     let owner_only = matches!(op, MapOp::Rename { .. } | MapOp::Delete { .. });
     let dm_only = matches!(
         op,
-        MapOp::Share { .. } | MapOp::Hide { .. } | MapOp::HideRoom { .. } | MapOp::LinkRoom { .. }
+        MapOp::Share { .. }
+            | MapOp::Hide { .. }
+            | MapOp::HideRoom { .. }
+            | MapOp::LinkRoom { .. }
+            | MapOp::Fog { .. }
+            | MapOp::Cover { .. }
     ) || matches!(
         op,
         MapOp::Element {
@@ -763,6 +768,7 @@ mod tests {
                 name: "Crypt".into(),
                 shared: true,
                 owner: uid(P1),
+                fog: false,
             },
             rooms: vec![
                 Room {
@@ -936,6 +942,23 @@ mod tests {
             Err(RejectReason::Forbidden),
             "linking is the DM's"
         );
+        for op in [
+            MapOp::Fog {
+                id: map_id,
+                fog: true,
+            },
+            MapOp::Cover {
+                id: map_id,
+                hidden: false,
+            },
+        ] {
+            assert_eq!(
+                check(P1, op.clone()),
+                Err(RejectReason::Forbidden),
+                "fog is the DM's"
+            );
+            assert_eq!(check(DM, op), Ok(()));
+        }
         assert_eq!(check(DM, link), Ok(()));
         let hide = MapOp::HideRoom {
             id: map_id,

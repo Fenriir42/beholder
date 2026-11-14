@@ -195,6 +195,7 @@ pub struct MapMeta {
     pub name: String,
     pub shared: bool,
     pub owner: UserId,
+    pub fog: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -290,6 +291,14 @@ pub enum MapOp {
         id: MapId,
         room: RoomId,
         encounter: Option<EncounterId>,
+    },
+    Fog {
+        id: MapId,
+        fog: bool,
+    },
+    Cover {
+        id: MapId,
+        hidden: bool,
     },
 }
 
@@ -677,7 +686,9 @@ impl MapOp {
             | Self::RenameRoom { id, .. }
             | Self::Note { id, .. }
             | Self::Element { id, .. }
-            | Self::LinkRoom { id, .. } => *id,
+            | Self::LinkRoom { id, .. }
+            | Self::Fog { id, .. }
+            | Self::Cover { id, .. } => *id,
         }
     }
 
@@ -719,6 +730,7 @@ impl MapOp {
                     name: name.trim().to_owned(),
                     shared: *shared,
                     owner: actor,
+                    fog: false,
                 },
             }]);
         }
@@ -752,6 +764,36 @@ impl MapOp {
                 }]);
             }
             Self::Delete { .. } => return Ok(vec![CampaignEvent::MapDeleted { id }]),
+            Self::Fog { fog, .. } => {
+                return Ok(vec![CampaignEvent::MapSaved {
+                    meta: MapMeta {
+                        fog: *fog,
+                        ..map.meta.clone()
+                    },
+                }]);
+            }
+            Self::Cover { hidden, .. } => {
+                for c in map.cells.iter().filter(|c| c.hidden != *hidden) {
+                    draft.set.insert(
+                        c.at(),
+                        Cell {
+                            hidden: *hidden,
+                            ..*c
+                        },
+                    );
+                }
+                let mut events = draft.events(id)?;
+                events.extend(map.rooms.iter().filter(|r| r.hidden != *hidden).map(|r| {
+                    CampaignEvent::RoomSaved {
+                        map: id,
+                        room: Room {
+                            hidden: *hidden,
+                            ..r.clone()
+                        },
+                    }
+                }));
+                return Ok(events);
+            }
             Self::Corridor {
                 floor,
                 cells,
@@ -1295,6 +1337,46 @@ mod tests {
         assert!(
             matches!(&events[..], [CampaignEvent::EncounterSaved { encounter }] if encounter.shapes.len() == kinds.len())
         );
+    }
+
+    #[test]
+    fn fog_covers_and_reveals_everything() {
+        let (mut maps, id) = setup();
+        let room = RoomId(Uuid::from_bytes([5; 16]));
+        run(
+            &mut maps,
+            MapOp::Room {
+                id,
+                room,
+                name: "Hall".into(),
+                floor: 0,
+                cells: vec![(0, 0), (1, 0)],
+                hidden: false,
+            },
+        );
+        run(
+            &mut maps,
+            MapOp::Corridor {
+                id,
+                floor: -1,
+                cells: vec![(3, 3)],
+                hidden: false,
+            },
+        );
+        run(&mut maps, MapOp::Fog { id, fog: true });
+        assert!(maps[0].meta.fog);
+        run(&mut maps, MapOp::Cover { id, hidden: true });
+        assert!(
+            maps[0].cells.iter().all(|c| c.hidden),
+            "every floor is covered"
+        );
+        assert!(maps[0].rooms.iter().all(|r| r.hidden));
+        let again = MapOp::Cover { id, hidden: true }
+            .events(&maps, user(9))
+            .unwrap();
+        assert!(again.is_empty(), "covering twice changes nothing");
+        run(&mut maps, MapOp::Cover { id, hidden: false });
+        assert!(maps[0].cells.iter().all(|c| !c.hidden) && !maps[0].rooms[0].hidden);
     }
 
     #[test]

@@ -448,3 +448,4 @@ button.ability-chip, button.stat { height: auto; padding: var(--space-2); flex-d
 .explore-element { fill: var(--explore-element); stroke: var(--explore-element); stroke-width: 0.06; pointer-events: none; }
 .explore-element line, .explore-element .explore-element-ring { fill: none; }
 .explore-element-hidden { opacity: 0.55; stroke-dasharray: 0.1 0.06; }
+.explore-fog { fill: var(--explore-fog); fill-opacity: 0.6; pointer-events: none; }

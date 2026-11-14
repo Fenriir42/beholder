@@ -41,20 +41,56 @@ struct LegacyRoom {
 
 #[derive(serde::Deserialize)]
 struct Legacy {
-    meta: MapMeta,
+    meta: LegacyMeta,
     rooms: Vec<LegacyRoom>,
     cells: Vec<LegacyCell>,
     notes: Vec<MapNote>,
 }
 
-// Maps stored by protocol 11, before elements and battle-map links.
+#[derive(serde::Deserialize)]
+struct LegacyMeta {
+    id: MapId,
+    name: String,
+    shared: bool,
+    owner: beholder_core::UserId,
+}
+
+impl From<LegacyMeta> for MapMeta {
+    fn from(m: LegacyMeta) -> Self {
+        Self {
+            id: m.id,
+            name: m.name,
+            shared: m.shared,
+            owner: m.owner,
+            fog: false,
+        }
+    }
+}
+
+#[derive(serde::Deserialize)]
+struct BeforeFog {
+    meta: LegacyMeta,
+    rooms: Vec<Room>,
+    cells: Vec<Cell>,
+    notes: Vec<MapNote>,
+}
+
+// Maps stored by protocol 12 (before fog) and 11 (before elements and battle-map links).
 fn decode(body: &[u8]) -> Result<ExploreMap, DbError> {
     if let Ok(m) = postcard::from_bytes::<ExploreMap>(body) {
         return Ok(m);
     }
+    if let Ok(m) = postcard::from_bytes::<BeforeFog>(body) {
+        return Ok(ExploreMap {
+            meta: m.meta.into(),
+            rooms: m.rooms,
+            cells: m.cells,
+            notes: m.notes,
+        });
+    }
     let l: Legacy = postcard::from_bytes(body)?;
     Ok(ExploreMap {
-        meta: l.meta,
+        meta: l.meta.into(),
         rooms: l
             .rooms
             .into_iter()
@@ -185,6 +221,48 @@ mod tests {
     use uuid::Uuid;
 
     #[test]
+    fn maps_saved_before_fog_still_load() {
+        #[derive(serde::Serialize)]
+        struct OldMeta {
+            id: MapId,
+            name: String,
+            shared: bool,
+            owner: UserId,
+        }
+        #[derive(serde::Serialize)]
+        struct Old {
+            meta: OldMeta,
+            rooms: Vec<Room>,
+            cells: Vec<Cell>,
+            notes: Vec<MapNote>,
+        }
+        let old = Old {
+            meta: OldMeta {
+                id: MapId(Uuid::from_bytes([1; 16])),
+                name: "Keep".into(),
+                shared: false,
+                owner: UserId(Uuid::from_bytes([3; 16])),
+            },
+            rooms: Vec::new(),
+            cells: vec![Cell {
+                floor: 2,
+                x: 1,
+                y: 1,
+                kind: CellKind::Corridor,
+                edges: [Edge::Auto; 4],
+                hidden: false,
+                element: None,
+            }],
+            notes: Vec::new(),
+        };
+        let m = decode(&postcard::to_stdvec(&old).unwrap()).unwrap();
+        assert_eq!(
+            (m.meta.name.as_str(), m.meta.fog, m.cells.len()),
+            ("Keep", false, 1)
+        );
+    }
+
+    #[test]
     fn maps_saved_before_elements_still_load() {
         #[derive(serde::Serialize)]
         struct OldCell {
@@ -202,15 +280,22 @@ mod tests {
             hidden: bool,
         }
         #[derive(serde::Serialize)]
+        struct OldMeta {
+            id: MapId,
+            name: String,
+            shared: bool,
+            owner: UserId,
+        }
+        #[derive(serde::Serialize)]
         struct Old {
-            meta: MapMeta,
+            meta: OldMeta,
             rooms: Vec<OldRoom>,
             cells: Vec<OldCell>,
             notes: Vec<MapNote>,
         }
         let room = RoomId(Uuid::from_bytes([2; 16]));
         let old = Old {
-            meta: MapMeta {
+            meta: OldMeta {
                 id: MapId(Uuid::from_bytes([1; 16])),
                 name: "Crypt".into(),
                 shared: true,

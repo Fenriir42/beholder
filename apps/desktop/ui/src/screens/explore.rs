@@ -27,6 +27,8 @@ struct OpArgs {
 enum Tool {
     Select,
     Pan,
+    Reveal,
+    Cover,
 }
 
 #[derive(Clone, Copy)]
@@ -290,6 +292,8 @@ fn MapView(c: Ctx, id: MapId) -> impl IntoView {
     let anchor = RwSignal::new(None::<(i32, i32)>);
     let pan_from = RwSignal::new(None::<(f64, f64, f64, f64, (f64, f64))>);
     let hide_new = RwSignal::new(false);
+    let fog = Memo::new(move |_| map.with(|m| m.as_ref().is_some_and(|m| m.meta.fog)));
+    Effect::new(move |_| hide_new.set(fog.get()));
 
     let size = move || (VIEW_COLS / scale.get(), VIEW_ROWS / scale.get());
     let cell_at = move |ev: &leptos::ev::PointerEvent| -> Option<(f64, f64)> {
@@ -381,8 +385,49 @@ fn MapView(c: Ctx, id: MapId) -> impl IntoView {
         }
     };
     let up = move |_| {
+        let dragged = anchor.get_untracked().is_some();
         anchor.set(None);
         pan_from.set(None);
+        let hidden = match tool.get_untracked() {
+            Tool::Reveal => false,
+            Tool::Cover => true,
+            Tool::Select | Tool::Pan => return,
+        };
+        if !dragged {
+            return;
+        }
+        let f = floor.get_untracked();
+        let picked = selection.get_untracked();
+        let (rooms, cells) = map.with_untracked(|m| {
+            let mut rooms: Vec<RoomId> = Vec::new();
+            let mut cells = Vec::new();
+            if let Some(m) = m {
+                for &(x, y) in &picked {
+                    match m.cell(f, x, y).map(|c| c.kind) {
+                        Some(CellKind::Room(r)) => {
+                            if !rooms.contains(&r) {
+                                rooms.push(r);
+                            }
+                        }
+                        Some(_) => cells.push((x, y)),
+                        None => {}
+                    }
+                }
+            }
+            (rooms, cells)
+        });
+        for room in rooms {
+            c.send(MapOp::HideRoom { id, room, hidden });
+        }
+        if !cells.is_empty() {
+            c.send(MapOp::Hide {
+                id,
+                floor: f,
+                cells,
+                hidden,
+            });
+        }
+        selection.set(Vec::new());
     };
     let zoom = move |factor: f64| scale.update(|s| *s = (*s * factor).clamp(0.25, 4.0));
 
@@ -445,6 +490,14 @@ fn MapView(c: Ctx, id: MapId) -> impl IntoView {
                     "explore-wall"
                 };
                 out.push(view! { <line x1=x1 y1=y1 x2=x2 y2=y2 class=class></line> }.into_any());
+            }
+        }
+        if m.meta.fog {
+            for cell in cells.iter().filter(|c| c.hidden) {
+                out.push(
+                    view! { <rect x=f64::from(cell.x) y=f64::from(cell.y) width=CELL height=CELL class="explore-fog"></rect> }
+                        .into_any(),
+                );
             }
         }
         for room in &m.rooms {
@@ -590,6 +643,13 @@ fn MapView(c: Ctx, id: MapId) -> impl IntoView {
                         <input type="checkbox" bind:checked=hide_new/>
                         {move || i18n.t("explore-draw-hidden")}
                     </label>
+                    <label class="choice small">
+                        <input type="checkbox" prop:checked=move || fog.get()
+                            on:change=move |ev| act(MapOp::Fog { id, fog: event_target_checked(&ev) })/>
+                        {move || i18n.t("explore-fog")}
+                    </label>
+                    <button type="button" class="ghost" on:click=move |_| act(MapOp::Cover { id, hidden: true })>{move || i18n.t("explore-cover-all")}</button>
+                    <button type="button" class="ghost" on:click=move |_| act(MapOp::Cover { id, hidden: false })>{move || i18n.t("explore-reveal-all")}</button>
                 })}
                 {manage.then_some(move || if confirm.get() {
                     view! {
@@ -616,6 +676,16 @@ fn MapView(c: Ctx, id: MapId) -> impl IntoView {
                 <button type="button" class="level-filter" class:active=move || tool.get() == Tool::Pan
                     aria-pressed=move || (tool.get() == Tool::Pan).to_string()
                     on:click=move |_| tool.set(Tool::Pan)>{move || i18n.t("explore-pan")}</button>
+                {move || c.is_dm.get().then(|| view! {
+                    <button type="button" class="level-filter" class:active=move || tool.get() == Tool::Reveal
+                        aria-pressed=move || (tool.get() == Tool::Reveal).to_string()
+                        title=move || i18n.t("explore-brush-hint")
+                        on:click=move |_| tool.set(Tool::Reveal)>{move || i18n.t("explore-brush-reveal")}</button>
+                    <button type="button" class="level-filter" class:active=move || tool.get() == Tool::Cover
+                        aria-pressed=move || (tool.get() == Tool::Cover).to_string()
+                        title=move || i18n.t("explore-brush-hint")
+                        on:click=move |_| tool.set(Tool::Cover)>{move || i18n.t("explore-brush-cover")}</button>
+                })}
                 <button type="button" aria-label=move || i18n.t("map-zoom-out") on:click=move |_| zoom(0.8)>"−"</button>
                 <button type="button" aria-label=move || i18n.t("map-zoom-in") on:click=move |_| zoom(1.25)>"+"</button>
                 <span class="muted small">{move || i18n.tr("explore-selected", &[("n", selection.with(Vec::len).into())])}</span>
