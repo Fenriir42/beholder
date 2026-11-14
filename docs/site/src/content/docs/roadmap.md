@@ -45,7 +45,7 @@ Beholder is built in phases (see `docs/SPEC.md`). This page is updated whenever 
 
 ## In progress
 
-- **Exploration maps:** maps drawn while exploring, on a grid without edges, with corridors that shape themselves, rooms of any outline, doors, floors without limit and stairs linked between them (one-way or two-way). Each room or corridor cell has a public note, a DM note and a personal note per player. Maps are shared with the party or kept DM-only, and the DM can hide parts and reveal them later. Elements such as chests and traps (hidden ones stay hidden), and battle maps built from a room or linked to it. Still to come: export.
+- **Exploration maps:** maps drawn while exploring, on a grid without edges, with corridors that shape themselves, rooms of any outline, doors, floors without limit and stairs linked between them (one-way or two-way). Each room or corridor cell has a public note, a DM note and a personal note per player. Maps are shared with the party or kept DM-only, and the DM can hide parts and reveal them later. Elements such as chests and traps (hidden ones stay hidden), and battle maps built from a room or linked to it. Fog of war for maps the DM prepares, revealed with brushes. Still to come: export.
 
 ## Planned
 

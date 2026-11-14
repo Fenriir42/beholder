@@ -53,6 +53,16 @@ Select a room. Under **Battle map**, the DM can:
 
 Players don't see which encounter a room is linked to.
 
+## Fog of war (DM)
+
+For a map you prepare in advance, tick **Fog of war**. From then on, what you draw starts hidden, and hidden parts show under a dark layer for you. Then, as the group explores:
+
+- **Reveal**: pick this tool and drag over cells. Touch any cell of a room and the whole room appears, with its public notes.
+- **Cover**: the same, to hide again.
+- **Cover all** and **Reveal all** act on the whole map, every floor.
+
+Players only ever see what you revealed; the rest is plain darkness, so they can't tell how big the map is.
+
 ## What the DM can hide
 
 On a shared map, the DM can **Hide** cells or a whole room and **Reveal** them later, as the group gets there. With **Draw hidden** ticked, everything the DM draws starts hidden. Players never receive hidden parts or the notes on them, and they can't draw over or erase them.

@@ -45,7 +45,7 @@ Beholder est construit par phases (voir `docs/SPEC.md`). Cette page est mise à 
 
 ## En cours
 
-- **Cartes d'exploration :** cartes dessinées pendant l'exploration, sur une grille sans bords, avec des couloirs qui prennent forme d'eux-mêmes, des salles de toute forme, des portes, des étages sans limite et des escaliers liés entre eux (à sens unique ou dans les deux sens). Chaque salle ou case de couloir a une note publique, une note du MJ et une note personnelle par joueur. Les cartes sont partagées avec le groupe ou gardées par le MJ, qui peut cacher des parties et les révéler plus tard. Des éléments comme des coffres et des pièges (les pièges cachés le restent), et des cartes de combat créées à partir d'une salle ou liées à elle. Reste à venir : l'export.
+- **Cartes d'exploration :** cartes dessinées pendant l'exploration, sur une grille sans bords, avec des couloirs qui prennent forme d'eux-mêmes, des salles de toute forme, des portes, des étages sans limite et des escaliers liés entre eux (à sens unique ou dans les deux sens). Chaque salle ou case de couloir a une note publique, une note du MJ et une note personnelle par joueur. Les cartes sont partagées avec le groupe ou gardées par le MJ, qui peut cacher des parties et les révéler plus tard. Des éléments comme des coffres et des pièges (les pièges cachés le restent), et des cartes de combat créées à partir d'une salle ou liées à elle. Un brouillard de guerre pour les cartes préparées par le MJ, révélées au pinceau. Reste à venir : l'export.
 
 ## Prévu
 

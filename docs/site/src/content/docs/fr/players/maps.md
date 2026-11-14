@@ -53,6 +53,16 @@ Sélectionnez une salle. Sous **Carte de combat**, le MJ peut :
 
 Les joueurs ne voient pas à quelle rencontre une salle est liée.
 
+## Brouillard de guerre (MJ)
+
+Pour une carte préparée à l'avance, cochez **Brouillard de guerre**. Dès lors, ce que vous dessinez commence caché, et les parties cachées apparaissent pour vous sous un voile sombre. Puis, au fil de l'exploration :
+
+- **Révéler** : choisissez cet outil et faites glisser sur des cases. Touchez n'importe quelle case d'une salle et la salle entière apparaît, avec ses notes publiques.
+- **Couvrir** : pareil, pour cacher à nouveau.
+- **Tout couvrir** et **Tout révéler** agissent sur toute la carte, à tous les étages.
+
+Les joueurs ne voient que ce que vous avez révélé ; le reste est noir, ils ne peuvent donc pas deviner la taille de la carte.
+
 ## Ce que le MJ peut cacher
 
 Sur une carte partagée, le MJ peut **Cacher** des cases ou une salle entière et les **Révéler** plus tard, quand le groupe y arrive. Avec **Dessiner caché** coché, tout ce que le MJ dessine commence caché. Les joueurs ne reçoivent jamais les parties cachées ni leurs notes, et ne peuvent pas dessiner dessus ni les effacer.
