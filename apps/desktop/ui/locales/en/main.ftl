@@ -814,3 +814,7 @@ explore-reveal-all = Reveal all
 explore-brush-reveal = Reveal
 explore-brush-cover = Cover
 explore-brush-hint = Drag over cells; a room is revealed or covered whole
+game-system = Game system
+game-system-hint = Chosen once, when the campaign is created.
+system-dnd5e = D&D 5e (2024)
+system-bicorne = Bicorne (Empire)

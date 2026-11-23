@@ -158,7 +158,11 @@ fn campaign_id(s: &str) -> Result<CampaignId, IpcError> {
 }
 
 #[tauri::command(rename_all = "snake_case")]
-pub fn create_campaign(shell: State<'_, Shell>, title: String) -> Result<String, IpcError> {
+pub fn create_campaign(
+    shell: State<'_, Shell>,
+    title: String,
+    system: beholder_core::compendium::GameSystem,
+) -> Result<String, IpcError> {
     let title = CampaignTitle::new(&title).map_err(IpcError::Invalid)?;
     let id = CampaignId(uuid::Uuid::now_v7());
     submit(
@@ -166,6 +170,7 @@ pub fn create_campaign(shell: State<'_, Shell>, title: String) -> Result<String,
         CommandKind::CreateCampaign {
             campaign_id: id,
             title,
+            system,
         },
     )?;
     Ok(id.to_string())

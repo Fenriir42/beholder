@@ -16,7 +16,7 @@ use beholder_core::{
 };
 use serde::{Deserialize, Serialize};
 
-pub const PROTOCOL_VERSION: u16 = 13;
+pub const PROTOCOL_VERSION: u16 = 14;
 
 pub const PROTOCOL_HEADER: &str = "x-beholder-protocol";
 
@@ -75,6 +75,7 @@ pub enum CommandKind {
     CreateCampaign {
         campaign_id: CampaignId,
         title: CampaignTitle,
+        system: beholder_core::compendium::GameSystem,
     },
     JoinCampaign {
         code: InviteCode,

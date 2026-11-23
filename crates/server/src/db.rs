@@ -14,6 +14,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/0008_rolls.sql"),
     include_str!("../migrations/0009_encounters.sql"),
     include_str!("../migrations/0010_maps.sql"),
+    include_str!("../migrations/0011_system.sql"),
 ];
 
 #[derive(Debug, thiserror::Error)]

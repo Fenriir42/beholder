@@ -1,9 +1,11 @@
+use beholder_core::compendium::GameSystem;
 use beholder_ipc::CampaignView;
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 
 use crate::app::{Screen, TopBar, error_key, image_url, use_app};
 use crate::i18n::use_i18n;
+use crate::screens::compendium::system_key;
 use crate::{icons, ipc};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -16,6 +18,7 @@ enum Dialog {
 #[derive(serde::Serialize)]
 struct TitleArgs {
     title: String,
+    system: GameSystem,
 }
 
 #[derive(serde::Serialize)]
@@ -152,6 +155,7 @@ fn JoinDialog(close: impl Fn() + Copy + 'static) -> impl IntoView {
 fn CreateDialog(close: impl Fn() + Copy + 'static) -> impl IntoView {
     let i18n = use_i18n();
     let title = RwSignal::new(String::new());
+    let system = RwSignal::new(GameSystem::Dnd5e);
     let error = RwSignal::new(None::<&'static str>);
     let submit = move |ev: leptos::ev::SubmitEvent| {
         ev.prevent_default();
@@ -160,6 +164,7 @@ fn CreateDialog(close: impl Fn() + Copy + 'static) -> impl IntoView {
                 "create_campaign",
                 TitleArgs {
                     title: title.get_untracked(),
+                    system: system.get_untracked(),
                 },
             )
             .await
@@ -177,6 +182,17 @@ fn CreateDialog(close: impl Fn() + Copy + 'static) -> impl IntoView {
                     {move || i18n.t("campaign-title")}
                     <input type="text" required maxlength="80" bind:value=title autofocus/>
                 </label>
+                <fieldset class="choices">
+                    <legend>{move || i18n.t("game-system")}</legend>
+                    {[GameSystem::Dnd5e, GameSystem::Bicorne].into_iter().map(|g| view! {
+                        <label class="choice">
+                            <input type="radio" name="system" prop:checked=move || system.get() == g
+                                on:change=move |_| system.set(g)/>
+                            {move || i18n.t(system_key(g))}
+                        </label>
+                    }).collect_view()}
+                    <p class="muted small">{move || i18n.t("game-system-hint")}</p>
+                </fieldset>
                 {move || error.get().map(|k| view! { <p class="error" role="alert">{move || i18n.t(k)}</p> })}
                 <div class="actions">
                     <button type="button" on:click=move |_| close()>{move || i18n.t("cancel")}</button>

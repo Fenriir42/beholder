@@ -50,7 +50,11 @@ pub fn compute(
     let mut pending_import = 0;
     for cmd in outbox {
         match &cmd.kind {
-            CommandKind::CreateCampaign { campaign_id, title } => {
+            CommandKind::CreateCampaign {
+                campaign_id,
+                title,
+                system,
+            } => {
                 if campaigns.iter().any(|c| c.campaign.id == *campaign_id) {
                     continue;
                 }
@@ -60,8 +64,13 @@ pub fn compute(
                     display_name: me.display_name.clone(),
                     role: Role::Dm,
                 };
+                let mut campaign = Campaign::new(*campaign_id, title.clone(), dm);
+                campaign.system = *system;
+                if *system != beholder_core::compendium::GameSystem::Dnd5e {
+                    campaign.sources = vec![beholder_core::compendium::LIBRARY.to_owned()];
+                }
                 campaigns.push(CampaignView {
-                    campaign: Campaign::new(*campaign_id, title.clone(), dm),
+                    campaign,
                     seq: Seq(0),
                     pending: true,
                     pending_notes: Vec::new(),
@@ -241,6 +250,7 @@ mod tests {
             CommandKind::CreateCampaign {
                 campaign_id: CampaignId(Uuid::from_bytes([5; 16])),
                 title: CampaignTitle::new("Fresh").unwrap(),
+                system: beholder_core::compendium::GameSystem::Dnd5e,
             },
         );
         let join = cmd(

@@ -9,7 +9,7 @@ use wasm_bindgen::JsCast;
 use crate::app::{ConnBanner, ConnPill, Screen, error_key, image_url, use_app};
 use crate::i18n::use_i18n;
 use crate::screens::combat::Combat;
-use crate::screens::compendium::{Compendium, SourcesSetting};
+use crate::screens::compendium::{Compendium, SourcesSetting, system_key};
 use crate::screens::dice_view::DiceLog;
 use crate::screens::explore::Explore;
 use crate::screens::notes::{Notes, NotesPreview};
@@ -278,6 +278,7 @@ fn Settings(c: CampaignView, editable: bool) -> impl IntoView {
     let i18n = use_i18n();
     let id = c.campaign.id.to_string();
     let settings = c.campaign.settings;
+    let system = c.campaign.system;
     let title = RwSignal::new(c.campaign.title.as_str().to_owned());
     let uploading = RwSignal::new(false);
 
@@ -366,7 +367,11 @@ fn Settings(c: CampaignView, editable: bool) -> impl IntoView {
                     <span class="grow">{move || i18n.t("rule-combat")}</span>
                     <strong>{move || i18n.t(current)}</strong>
                 </div>
-                <SourcesSetting campaign_id=c.campaign.id enabled=c.campaign.sources.clone() editable=false/>
+                <div class="row">
+                    <span class="grow">{move || i18n.t("game-system")}</span>
+                    <strong>{move || i18n.t(system_key(system))}</strong>
+                </div>
+                <SourcesSetting campaign_id=c.campaign.id enabled=c.campaign.sources.clone() editable=false system=system/>
             </div>
         }
         .into_any();
@@ -430,7 +435,11 @@ fn Settings(c: CampaignView, editable: bool) -> impl IntoView {
                 <legend>{move || i18n.t("rule-combat")}</legend>
                 {radios}
             </fieldset>
-            <SourcesSetting campaign_id=c.campaign.id enabled=c.campaign.sources.clone() editable=true/>
+            <div class="row">
+                <span class="grow">{move || i18n.t("game-system")}</span>
+                <strong>{move || i18n.t(system_key(system))}</strong>
+            </div>
+            <SourcesSetting campaign_id=c.campaign.id enabled=c.campaign.sources.clone() editable=true system=system/>
         </div>
     }
     .into_any()

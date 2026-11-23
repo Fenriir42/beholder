@@ -1,8 +1,8 @@
 use std::time::Duration;
 
 use beholder_core::compendium::{
-    ChallengeRating, Entry, FacetOptions, Facets, Hit, Kind, LIBRARY, RulesVersion, SearchQuery,
-    SourceMeta,
+    ChallengeRating, Entry, FacetOptions, Facets, GameSystem, Hit, Kind, LIBRARY, RulesVersion,
+    SearchQuery, SourceMeta,
 };
 use beholder_core::library::ImportSummary;
 use beholder_core::{CampaignId, ImportId, LibraryId, Role, UnixMillis};
@@ -818,11 +818,19 @@ pub fn Compendium(id: CampaignId) -> impl IntoView {
     }
 }
 
+pub fn system_key(g: GameSystem) -> &'static str {
+    match g {
+        GameSystem::Dnd5e => "system-dnd5e",
+        GameSystem::Bicorne => "system-bicorne",
+    }
+}
+
 #[component]
 pub fn SourcesSetting(
     campaign_id: CampaignId,
     enabled: Vec<String>,
     editable: bool,
+    system: GameSystem,
 ) -> impl IntoView {
     let ctx = use_app();
     let i18n = use_i18n();
@@ -866,6 +874,7 @@ pub fn SourcesSetting(
                     let rows = list
                         .iter()
                         .filter(|s| s.publisher == p)
+                        .filter(|s| s.system == system || s.id == LIBRARY)
                         .filter(|s| editable || enabled.with_value(|e| e.contains(&s.id)))
                         .map(|s| {
                             let on = enabled.with_value(|e| e.contains(&s.id));

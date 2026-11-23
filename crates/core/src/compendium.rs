@@ -20,6 +20,7 @@ pub enum RulesVersion {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum GameSystem {
     Dnd5e,
+    Bicorne,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

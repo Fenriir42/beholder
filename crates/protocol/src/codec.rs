@@ -469,6 +469,9 @@ mod tests {
         ]
         .into_iter()
         .chain(map_events())
+        .chain([CampaignEvent::SystemChosen {
+            system: beholder_core::compendium::GameSystem::Bicorne,
+        }])
         .collect()
     }
 
@@ -503,6 +506,7 @@ mod tests {
                 kind: CommandKind::CreateCampaign {
                     campaign_id: cid(6),
                     title: CampaignTitle::new("Tomb").unwrap(),
+                    system: beholder_core::compendium::GameSystem::Dnd5e,
                 },
             }),
             ClientMsg::Command(Command {
@@ -923,7 +927,8 @@ mod tests {
             | CampaignEvent::RoomSaved { .. }
             | CampaignEvent::RoomDeleted { .. }
             | CampaignEvent::MapNoteSaved { .. }
-            | CampaignEvent::MapReplaced { .. } => {}
+            | CampaignEvent::MapReplaced { .. }
+            | CampaignEvent::SystemChosen { .. } => {}
         }
         match n {
             NoteOp::Create { .. }

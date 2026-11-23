@@ -1,3 +1,4 @@
+use beholder_core::compendium::GameSystem;
 use beholder_core::{
     Campaign, CampaignEvent, CampaignId, CampaignOp, CampaignSettings, CampaignTitle,
     CombatVisibility, CommandId, DisplayName, ImageHash, InviteCode, LibraryId, Member, NoteId,
@@ -117,7 +118,11 @@ fn execute(
         now,
     };
     match kind {
-        CommandKind::CreateCampaign { campaign_id, title } => {
+        CommandKind::CreateCampaign {
+            campaign_id,
+            title,
+            system,
+        } => {
             if campaign_exists(tx, *campaign_id)? {
                 return Ok(Err(RejectReason::IdConflict));
             }
@@ -139,9 +144,22 @@ fn execute(
                     code: unused_invite_code(tx)?,
                 },
             )?;
+            let mut events = vec![created, code];
+            if *system != GameSystem::Dnd5e {
+                events.push(log.emit(
+                    *campaign_id,
+                    CampaignEvent::SystemChosen { system: *system },
+                )?);
+                events.push(log.emit(
+                    *campaign_id,
+                    CampaignEvent::SourcesChanged {
+                        sources: vec![beholder_core::compendium::LIBRARY.to_owned()],
+                    },
+                )?);
+            }
             Ok(Ok(Executed {
                 campaign_id: Some(*campaign_id),
-                events: vec![created, code],
+                events,
                 library_seq: None,
                 joined: Some(Role::Dm),
             }))
@@ -461,6 +479,12 @@ fn project(
                 params![id, postcard::to_stdvec(sources)?],
             )?;
         }
+        CampaignEvent::SystemChosen { system } => {
+            tx.execute(
+                "UPDATE campaigns SET system = ?2 WHERE id = ?1",
+                params![id, system_to_int(*system)],
+            )?;
+        }
         CampaignEvent::EntryHidden { id: entry, hidden } => {
             let stored: Option<Vec<u8>> =
                 tx.query_row("SELECT hidden FROM campaigns WHERE id = ?1", [id], |r| {
@@ -486,7 +510,7 @@ pub fn load_campaign(
 ) -> Result<Option<(Seq, Campaign)>, DbError> {
     let row = conn
         .query_row(
-            "SELECT title, cover_hash, invite_code, dm_can_read_private_notes, combat_visibility, head_seq, sources, hidden
+            "SELECT title, cover_hash, invite_code, dm_can_read_private_notes, combat_visibility, head_seq, sources, hidden, system
              FROM campaigns WHERE id = ?1",
             [id.as_bytes()],
             |r| {
@@ -498,11 +522,12 @@ pub fn load_campaign(
                     r.get::<_, i64>(4)?,
                     r.get::<_, u64>(5)?,                    r.get::<_, Option<Vec<u8>>>(6)?,
                     r.get::<_, Option<Vec<u8>>>(7)?,
+                    r.get::<_, i64>(8)?,
                 ))
             },
         )
         .optional()?;
-    let Some((title, cover, code, dm_read, vis, head, sources, hidden)) = row else {
+    let Some((title, cover, code, dm_read, vis, head, sources, hidden, system)) = row else {
         return Ok(None);
     };
     let mut stmt = conn.prepare_cached(
@@ -559,6 +584,7 @@ pub fn load_campaign(
         rolls: crate::dice::campaign_rolls(conn, id)?,
         encounters: crate::combat::campaign_encounters(conn, id)?,
         maps: crate::explore::campaign_maps(conn, id)?,
+        system: int_to_system(system)?,
     };
     Ok(Some((Seq(head), campaign)))
 }
@@ -748,6 +774,21 @@ fn visibility_to_int(v: CombatVisibility) -> i64 {
     }
 }
 
+fn system_to_int(s: GameSystem) -> i64 {
+    match s {
+        GameSystem::Dnd5e => 0,
+        GameSystem::Bicorne => 1,
+    }
+}
+
+fn int_to_system(v: i64) -> Result<GameSystem, DbError> {
+    match v {
+        0 => Ok(GameSystem::Dnd5e),
+        1 => Ok(GameSystem::Bicorne),
+        _ => Err(DbError::Corrupt("system")),
+    }
+}
+
 fn int_to_visibility(v: i64) -> Result<CombatVisibility, DbError> {
     match v {
         0 => Ok(CombatVisibility::Exact),
@@ -800,6 +841,7 @@ mod tests {
             CommandKind::CreateCampaign {
                 campaign_id: id,
                 title: CampaignTitle::new("Start").unwrap(),
+                system: beholder_core::compendium::GameSystem::Dnd5e,
             },
         );
         assert_eq!(h.reply, Reply::Ack(Some(Seq(2))));
@@ -1258,6 +1300,32 @@ mod tests {
             .map(|e| e.name)
             .collect();
         assert!(names.contains(&"Replaced".to_owned()) && names.contains(&"Added".to_owned()));
+    }
+
+    #[test]
+    fn campaigns_keep_the_game_system_chosen_at_creation() {
+        let (mut c, dm, _) = setup();
+        let id = CampaignId(Uuid::now_v7());
+        let h = run(
+            &mut c,
+            &dm,
+            CommandKind::CreateCampaign {
+                campaign_id: id,
+                title: CampaignTitle::new("Empire").unwrap(),
+                system: GameSystem::Bicorne,
+            },
+        );
+        assert!(matches!(h.reply, Reply::Ack(Some(_))));
+        let (_, stored) = load_campaign(&c, id).unwrap().unwrap();
+        assert_eq!(stored.system, GameSystem::Bicorne);
+        assert_eq!(
+            stored.sources,
+            [beholder_core::compendium::LIBRARY],
+            "no D&D books in a Bicorne campaign"
+        );
+        let dnd = create(&mut c, &dm);
+        let (_, stored) = load_campaign(&c, dnd).unwrap().unwrap();
+        assert_eq!(stored.system, GameSystem::Dnd5e, "the default stays D&D");
     }
 
     #[test]
@@ -1881,6 +1949,7 @@ mod tests {
             CommandKind::CreateCampaign {
                 campaign_id: id,
                 title: CampaignTitle::new("Again").unwrap(),
+                system: beholder_core::compendium::GameSystem::Dnd5e,
             },
         );
         assert_eq!(h.reply, Reply::Reject(RejectReason::IdConflict));

@@ -401,6 +401,7 @@ pub fn event_for(
         | CampaignEvent::MemberJoined { .. }
         | CampaignEvent::SettingsChanged { .. }
         | CampaignEvent::SourcesChanged { .. }
+        | CampaignEvent::SystemChosen { .. }
         | CampaignEvent::EntryHidden { .. }
         | CampaignEvent::CharacterDeleted { .. }
         | CampaignEvent::PartyMemberSaved { .. } => Some(event.clone()),
@@ -511,6 +512,7 @@ pub fn campaign_for(viewer: Viewer, campaign: &Campaign) -> Campaign {
             .iter()
             .filter_map(|m| map_for(viewer, m))
             .collect(),
+        system: campaign.system,
     }
 }
 

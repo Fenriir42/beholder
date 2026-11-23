@@ -166,6 +166,7 @@ async fn no_lost_or_duplicated_commands_and_clients_converge() {
     dm.submit(CommandKind::CreateCampaign {
         campaign_id,
         title: CampaignTitle::new("Start").unwrap(),
+        system: beholder_core::compendium::GameSystem::Dnd5e,
     })
     .unwrap();
     let v = wait_until(&dm, &mut dm_events, &mut dm_rejects, "create", |v| {

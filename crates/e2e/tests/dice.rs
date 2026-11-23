@@ -65,6 +65,7 @@ async fn rolls_reach_who_may_see_them() {
     dm.submit(CommandKind::CreateCampaign {
         campaign_id: campaign,
         title: CampaignTitle::new("Sheets").unwrap(),
+        system: beholder_core::compendium::GameSystem::Dnd5e,
     })
     .unwrap();
     let campaign_of = |c: &Client| {

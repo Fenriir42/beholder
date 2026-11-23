@@ -158,6 +158,7 @@ pub(crate) fn project(
         | CampaignEvent::InviteRegenerated { .. }
         | CampaignEvent::SettingsChanged { .. }
         | CampaignEvent::SourcesChanged { .. }
+        | CampaignEvent::SystemChosen { .. }
         | CampaignEvent::EntryHidden { .. }
         | CampaignEvent::CharacterSaved { .. }
         | CampaignEvent::CharacterDeleted { .. }

@@ -45,6 +45,7 @@ async fn client_downloads_indexes_and_searches_the_srd() {
         .submit(CommandKind::CreateCampaign {
             campaign_id,
             title: CampaignTitle::new("Lookup").unwrap(),
+            system: beholder_core::compendium::GameSystem::Dnd5e,
         })
         .unwrap();
     let ready = tokio::time::timeout(Duration::from_secs(30), async {
@@ -185,6 +186,7 @@ async fn library_entries_sync_fold_hide_and_import() {
         c.submit(CommandKind::CreateCampaign {
             campaign_id: CampaignId(uuid::Uuid::now_v7()),
             title: CampaignTitle::new("Own").unwrap(),
+            system: beholder_core::compendium::GameSystem::Dnd5e,
         })
         .unwrap();
     }
@@ -401,6 +403,7 @@ async fn large_imports_are_batched_and_reach_late_clients() {
     a.submit(CommandKind::CreateCampaign {
         campaign_id: CampaignId(uuid::Uuid::now_v7()),
         title: CampaignTitle::new("Big").unwrap(),
+        system: beholder_core::compendium::GameSystem::Dnd5e,
     })
     .unwrap();
     wait_for("alice has the library source", || {
@@ -434,6 +437,7 @@ async fn large_imports_are_batched_and_reach_late_clients() {
     b.submit(CommandKind::CreateCampaign {
         campaign_id: CampaignId(uuid::Uuid::now_v7()),
         title: CampaignTitle::new("Late").unwrap(),
+        system: beholder_core::compendium::GameSystem::Dnd5e,
     })
     .unwrap();
     wait_for("a late client gets everything from the bundle", || {

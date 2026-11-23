@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::character::{Character, CharacterSummary};
 use crate::combat::Encounter;
-use crate::compendium::{LIBRARY, SRD};
+use crate::compendium::{GameSystem, LIBRARY, SRD};
 use crate::dice::{LOG_SIZE, RollRecord};
 use crate::explore::{Cell, ExploreMap, MapMeta, MapNote, Room};
 use crate::ids::{
@@ -291,6 +291,9 @@ pub enum CampaignEvent {
     MapReplaced {
         map: Box<ExploreMap>,
     },
+    SystemChosen {
+        system: GameSystem,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -309,6 +312,7 @@ pub struct Campaign {
     pub rolls: Vec<RollRecord>,
     pub encounters: Vec<Encounter>,
     pub maps: Vec<ExploreMap>,
+    pub system: GameSystem,
 }
 
 impl Campaign {
@@ -328,6 +332,7 @@ impl Campaign {
             rolls: Vec::new(),
             encounters: Vec::new(),
             maps: Vec::new(),
+            system: GameSystem::Dnd5e,
         }
     }
 
@@ -337,6 +342,7 @@ impl Campaign {
                 *self = Self::new(self.id, title.clone(), dm.clone());
             }
             CampaignEvent::Renamed { title } => self.title = title.clone(),
+            CampaignEvent::SystemChosen { system } => self.system = *system,
             CampaignEvent::CoverChanged { cover } => self.cover = *cover,
             CampaignEvent::MemberJoined { member } => {
                 match self

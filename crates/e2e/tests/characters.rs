@@ -66,6 +66,7 @@ async fn sheets_sync_to_owner_and_dm_and_summaries_to_the_party() {
     dm.submit(CommandKind::CreateCampaign {
         campaign_id: campaign,
         title: CampaignTitle::new("Sheets").unwrap(),
+        system: beholder_core::compendium::GameSystem::Dnd5e,
     })
     .unwrap();
     let campaign_of = |c: &Client| {

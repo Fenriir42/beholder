@@ -180,6 +180,7 @@ async fn create_campaign(dm: &mut Client) -> (CampaignId, InviteCode) {
         .command(CommandKind::CreateCampaign {
             campaign_id,
             title: title("Strahd"),
+            system: beholder_core::compendium::GameSystem::Dnd5e,
         })
         .await;
     let code = dm
