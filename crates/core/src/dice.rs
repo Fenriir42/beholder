@@ -3,7 +3,8 @@ use core::fmt;
 use serde::{Deserialize, Serialize};
 
 use crate::actions::Roll;
-use crate::ids::{CombatantId, CommandId, UnixMillis, UserId};
+use crate::bicorne::{Adjust, BicorneRoll, valid_test};
+use crate::ids::{CharacterId, CombatantId, CommandId, UnixMillis, UserId};
 
 pub const MAX_DICE: u8 = 100;
 pub const MAX_SIDES: u16 = 1000;
@@ -31,6 +32,35 @@ pub struct RollRecord {
     pub visibility: Visibility,
     pub physical: bool,
     pub targets: Vec<CombatantId>,
+    // Must stay the last field: rolls stored before it decode with a trailing None appended.
+    #[serde(default)]
+    pub bicorne: Option<Box<BicorneRoll>>,
+}
+
+impl RollRecord {
+    pub fn sync_bicorne(&mut self) {
+        let Some(b) = &self.bicorne else {
+            return;
+        };
+        self.outcome = Outcome {
+            terms: vec![TermOutcome {
+                term: Term {
+                    negative: false,
+                    count: b.dice.len() as u8,
+                    sides: 6,
+                    keep: Keep::All,
+                },
+                rolls: b.dice.iter().map(|d| u16::from(d.face)).collect(),
+                kept: b.dice.iter().map(|d| !d.cancelled).collect(),
+            }],
+            modifier: i32::from(b.score),
+            total: b.total(),
+        };
+        self.expr = Expr {
+            terms: vec![self.outcome.terms[0].term],
+            modifier: i32::from(b.score),
+        };
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -49,6 +79,19 @@ pub enum DiceOp {
         character: Option<String>,
         visibility: Visibility,
         targets: Vec<CombatantId>,
+    },
+    Bicorne {
+        dice: u8,
+        score: i16,
+        difficulty: Option<u8>,
+        context: String,
+        character: Option<CharacterId>,
+        physical: bool,
+        visibility: Visibility,
+    },
+    BicorneAdjust {
+        roll: CommandId,
+        adjust: Adjust,
     },
 }
 
@@ -361,7 +404,33 @@ pub fn roll(expr: &Expr, mut die: impl FnMut(u16) -> u16) -> Outcome {
 
 impl DiceOp {
     pub fn check(&self) -> Result<(), DiceError> {
+        let short = |s: &str| s.chars().count() <= MAX_CONTEXT;
         let (expr, context, character, targets) = match self {
+            Self::Bicorne {
+                dice,
+                score,
+                difficulty,
+                context,
+                ..
+            } => {
+                return if valid_test(*dice, *score, *difficulty) && short(context) {
+                    Ok(())
+                } else {
+                    Err(DiceError::TooBig)
+                };
+            }
+            Self::BicorneAdjust { adjust, .. } => {
+                let ok = match adjust {
+                    Adjust::Reroll { cause, .. } | Adjust::Turn { cause, .. } => match cause {
+                        crate::bicorne::Cause::Trait(n)
+                        | crate::bicorne::Cause::Specialisation(n)
+                        | crate::bicorne::Cause::NegativeTrait(n) => short(n),
+                        crate::bicorne::Cause::Filouterie => true,
+                    },
+                    _ => true,
+                };
+                return if ok { Ok(()) } else { Err(DiceError::TooBig) };
+            }
             Self::Roll {
                 expr,
                 context,
@@ -381,7 +450,6 @@ impl DiceOp {
             return Err(DiceError::TooBig);
         }
         expr.validate()?;
-        let short = |s: &str| s.chars().count() <= MAX_CONTEXT;
         if !short(context) || !character.as_deref().is_none_or(short) {
             return Err(DiceError::TooBig);
         }

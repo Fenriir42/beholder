@@ -309,6 +309,7 @@ select option, select optgroup { color: var(--text); background: var(--surface-r
 .slots { display: flex; flex-direction: column; gap: var(--space-1); }
 .slot-row { display: flex; align-items: center; gap: var(--space-1); flex-wrap: wrap; }
 .slot-row > span { min-width: 9em; }
+.bicorne-roll { display: flex; flex-direction: column; gap: var(--space-2); }
 .casting { display: flex; gap: var(--space-2); flex-wrap: wrap; }
 .stat.inline { flex-direction: row; gap: var(--space-2); min-width: 0; }
 .level-filter { min-height: var(--touch); border-radius: 999px; }

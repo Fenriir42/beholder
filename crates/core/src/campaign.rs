@@ -294,6 +294,12 @@ pub enum CampaignEvent {
     SystemChosen {
         system: GameSystem,
     },
+    RollAdjusted {
+        roll: Box<RollRecord>,
+    },
+    PoolChanged {
+        pool: u16,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -313,6 +319,7 @@ pub struct Campaign {
     pub encounters: Vec<Encounter>,
     pub maps: Vec<ExploreMap>,
     pub system: GameSystem,
+    pub gm_pool: u16,
 }
 
 impl Campaign {
@@ -333,6 +340,7 @@ impl Campaign {
             encounters: Vec::new(),
             maps: Vec::new(),
             system: GameSystem::Dnd5e,
+            gm_pool: 0,
         }
     }
 
@@ -343,6 +351,12 @@ impl Campaign {
             }
             CampaignEvent::Renamed { title } => self.title = title.clone(),
             CampaignEvent::SystemChosen { system } => self.system = *system,
+            CampaignEvent::PoolChanged { pool } => self.gm_pool = *pool,
+            CampaignEvent::RollAdjusted { roll } => {
+                if let Some(r) = self.rolls.iter_mut().find(|r| r.id == roll.id) {
+                    *r = (**roll).clone();
+                }
+            }
             CampaignEvent::CoverChanged { cover } => self.cover = *cover,
             CampaignEvent::MemberJoined { member } => {
                 match self

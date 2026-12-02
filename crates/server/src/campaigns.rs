@@ -302,16 +302,24 @@ fn execute(
             }))
         }
         CommandKind::Dice { campaign_id, op } => {
-            if role_of(tx, *campaign_id, actor.id)?.is_none() {
+            let Some(role) = role_of(tx, *campaign_id, actor.id)? else {
                 return Ok(Err(RejectReason::NotFound));
-            }
-            let event = match crate::dice::decide(actor.id, cmd_id, op, now)? {
+            };
+            let viewer = Viewer {
+                user: actor.id,
+                role,
+            };
+            let decided = match crate::dice::decide(tx, viewer, *campaign_id, cmd_id, op, now)? {
                 Ok(e) => e,
                 Err(reason) => return Ok(Err(reason)),
             };
+            let events = decided
+                .into_iter()
+                .map(|e| log.emit(*campaign_id, e))
+                .collect::<Result<Vec<_>, _>>()?;
             Ok(Ok(Executed {
                 campaign_id: Some(*campaign_id),
-                events: vec![log.emit(*campaign_id, event)?],
+                events,
                 library_seq: None,
                 joined: None,
             }))
@@ -479,6 +487,13 @@ fn project(
                 params![id, postcard::to_stdvec(sources)?],
             )?;
         }
+        CampaignEvent::PoolChanged { pool } => {
+            tx.execute(
+                "UPDATE campaigns SET gm_pool = ?2 WHERE id = ?1",
+                params![id, pool],
+            )?;
+        }
+        CampaignEvent::RollAdjusted { roll } => crate::dice::replace(tx, campaign_id, roll)?,
         CampaignEvent::SystemChosen { system } => {
             tx.execute(
                 "UPDATE campaigns SET system = ?2 WHERE id = ?1",
@@ -510,7 +525,7 @@ pub fn load_campaign(
 ) -> Result<Option<(Seq, Campaign)>, DbError> {
     let row = conn
         .query_row(
-            "SELECT title, cover_hash, invite_code, dm_can_read_private_notes, combat_visibility, head_seq, sources, hidden, system
+            "SELECT title, cover_hash, invite_code, dm_can_read_private_notes, combat_visibility, head_seq, sources, hidden, system, gm_pool
              FROM campaigns WHERE id = ?1",
             [id.as_bytes()],
             |r| {
@@ -523,11 +538,13 @@ pub fn load_campaign(
                     r.get::<_, u64>(5)?,                    r.get::<_, Option<Vec<u8>>>(6)?,
                     r.get::<_, Option<Vec<u8>>>(7)?,
                     r.get::<_, i64>(8)?,
+                    r.get::<_, u16>(9)?,
                 ))
             },
         )
         .optional()?;
-    let Some((title, cover, code, dm_read, vis, head, sources, hidden, system)) = row else {
+    let Some((title, cover, code, dm_read, vis, head, sources, hidden, system, gm_pool)) = row
+    else {
         return Ok(None);
     };
     let mut stmt = conn.prepare_cached(
@@ -585,6 +602,7 @@ pub fn load_campaign(
         encounters: crate::combat::campaign_encounters(conn, id)?,
         maps: crate::explore::campaign_maps(conn, id)?,
         system: int_to_system(system)?,
+        gm_pool,
     };
     Ok(Some((Seq(head), campaign)))
 }
@@ -1309,6 +1327,184 @@ mod tests {
             .collect();
         assert!(names.contains(&"Replaced".to_owned()) && names.contains(&"Added".to_owned()));
     }
+
+    #[test]
+    fn bicorne_tests_spend_filouterie_into_the_gm_pool() {
+        use beholder_core::bicorne::{Adjust, Cause, Trait};
+        use beholder_core::character::{CharacterChange, CharacterOp};
+        use beholder_core::dice::{DiceOp, Visibility};
+        let (mut c, dm, player) = setup();
+        let id = CampaignId(Uuid::now_v7());
+        run(
+            &mut c,
+            &dm,
+            CommandKind::CreateCampaign {
+                campaign_id: id,
+                title: CampaignTitle::new("Empire").unwrap(),
+                system: GameSystem::Bicorne,
+            },
+        );
+        let code: String = c
+            .query_row(
+                "SELECT invite_code FROM campaigns WHERE id = ?1",
+                [id.as_bytes()],
+                |r| r.get(0),
+            )
+            .unwrap();
+        run(
+            &mut c,
+            &player,
+            CommandKind::JoinCampaign {
+                code: beholder_core::InviteCode::parse(&code).unwrap(),
+            },
+        );
+        let eva = beholder_core::CharacterId(Uuid::now_v7());
+        let ch = |op| CommandKind::Character {
+            campaign_id: id,
+            op,
+        };
+        run(
+            &mut c,
+            &player,
+            ch(CharacterOp::Create {
+                id: eva,
+                name: "Eva".into(),
+                rules: beholder_core::compendium::RulesVersion::R2024,
+            }),
+        );
+        let mut sheet = crate::characters::campaign_characters(&c, id).unwrap()[0]
+            .bicorne
+            .clone()
+            .unwrap();
+        sheet.filouterie_max = 2;
+        sheet.filouterie = 1;
+        sheet.traits.push(Trait {
+            name: "Colérique".into(),
+            negative: true,
+        });
+        sheet.wounds[6].checked = true;
+        run(
+            &mut c,
+            &player,
+            ch(CharacterOp::Change {
+                id: eva,
+                change: CharacterChange::Bicorne(sheet),
+            }),
+        );
+        let dice = |op| CommandKind::Dice {
+            campaign_id: id,
+            op,
+        };
+        let test = |physical| {
+            dice(DiceOp::Bicorne {
+                dice: 4,
+                score: 8,
+                difficulty: Some(15),
+                context: "Érudition".into(),
+                character: Some(eva),
+                physical,
+                visibility: Visibility::Public,
+            })
+        };
+        let ok = |h: Handled| matches!(h.reply, Reply::Ack(Some(_)));
+        assert!(ok(run(&mut c, &player, test(true))));
+        let rolls = crate::dice::campaign_rolls(&c, id).unwrap();
+        let roll = rolls[0].id;
+        let b = rolls[0].bicorne.as_ref().unwrap();
+        assert_eq!(
+            (b.dice.len(), b.wound_face),
+            (4, Some(2)),
+            "light wound 2 is checked"
+        );
+        assert_eq!(rolls[0].outcome.total, b.total());
+        let adjust = |adjust| dice(DiceOp::BicorneAdjust { roll, adjust });
+        let state = |c: &Connection| {
+            let (_, camp) = load_campaign(c, id).unwrap().unwrap();
+            (
+                camp.gm_pool,
+                camp.characters[0].bicorne.as_ref().unwrap().filouterie,
+            )
+        };
+        assert!(ok(run(&mut c, &player, adjust(Adjust::Cancel { die: 0 }))));
+        assert_eq!(state(&c), (1, 0), "the point moves to the GM");
+        assert_eq!(
+            run(&mut c, &player, adjust(Adjust::Cancel { die: 1 })).reply,
+            Reply::Reject(BROKEN),
+            "no Filouterie left"
+        );
+        assert_eq!(
+            run(&mut c, &player, adjust(Adjust::Push { die: 1, to: 6 })).reply,
+            Reply::Reject(RejectReason::Forbidden)
+        );
+        let face = crate::dice::campaign_rolls(&c, id).unwrap()[0]
+            .bicorne
+            .as_ref()
+            .unwrap()
+            .dice[1]
+            .face;
+        let near = if face == 6 { 5 } else { face + 1 };
+        let far = if face <= 3 { 6 } else { 1 };
+        assert_eq!(
+            run(&mut c, &dm, adjust(Adjust::Push { die: 1, to: far })).reply,
+            Reply::Reject(BROKEN),
+            "the pool holds a single point"
+        );
+        assert!(ok(run(
+            &mut c,
+            &dm,
+            adjust(Adjust::Push { die: 1, to: near })
+        )));
+        assert_eq!(state(&c), (0, 0));
+        assert!(ok(run(
+            &mut c,
+            &dm,
+            adjust(Adjust::Reroll {
+                die: 2,
+                cause: Cause::NegativeTrait("Colérique".into()),
+            })
+        )));
+        assert_eq!(
+            state(&c),
+            (0, 1),
+            "a negative trait gives the player a point"
+        );
+        let b = crate::dice::campaign_rolls(&c, id).unwrap()[0]
+            .bicorne
+            .clone()
+            .unwrap();
+        assert_eq!(b.steps.len(), 3);
+        assert!(b.dice[0].cancelled);
+        assert!(ok(run(&mut c, &player, test(false))));
+        let last = crate::dice::campaign_rolls(&c, id).unwrap().pop().unwrap();
+        assert_eq!(
+            last.bicorne.unwrap().wound_face,
+            None,
+            "only physical tests"
+        );
+        let dnd = create(&mut c, &dm);
+        assert_eq!(
+            run(
+                &mut c,
+                &dm,
+                CommandKind::Dice {
+                    campaign_id: dnd,
+                    op: DiceOp::Bicorne {
+                        dice: 2,
+                        score: 0,
+                        difficulty: None,
+                        context: String::new(),
+                        character: None,
+                        physical: false,
+                        visibility: Visibility::Public,
+                    },
+                }
+            )
+            .reply,
+            Reply::Reject(BROKEN)
+        );
+    }
+
+    const BROKEN: RejectReason = RejectReason::Invalid(beholder_core::ValidationError::Character);
 
     #[test]
     fn campaigns_keep_the_game_system_chosen_at_creation() {

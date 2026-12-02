@@ -15,6 +15,7 @@ use leptos::task::spawn_local;
 
 use crate::app::use_app;
 use crate::i18n::{I18n, use_i18n};
+use crate::screens::bicorne_roll::TestOptions;
 use crate::screens::bicorne_sheet::BicorneSheetView;
 use crate::screens::combat::{Economy, TargetPicker};
 use crate::screens::compendium::{kind_label, meta};
@@ -466,6 +467,8 @@ pub fn Sheet(id: CampaignId, selected: RwSignal<Option<CharacterId>>) -> impl In
     });
     let leveling = RwSignal::new(false);
     let done = Callback::new(move |()| leveling.set(false));
+    let bicorne_options = TestOptions::new();
+    let bicorne_last = RwSignal::new(None::<beholder_core::CommandId>);
     move || {
         if leveling.get()
             && let Some(ch) = character.get_untracked()
@@ -474,7 +477,10 @@ pub fn Sheet(id: CampaignId, selected: RwSignal<Option<CharacterId>>) -> impl In
                 .into_any();
         }
         match character.get() {
-        Some(ch) if ch.bicorne.is_some() => view! { <BicorneSheetView campaign=id ch=ch/> }.into_any(),
+        Some(ch) if ch.bicorne.is_some() => view! {
+            <BicorneSheetView campaign=id ch=ch options=bicorne_options last=bicorne_last/>
+        }
+        .into_any(),
         Some(ch) if editing.get() => view! {
             <section class="home sheet">
                 <div class="toolbar">

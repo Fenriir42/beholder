@@ -1,5 +1,6 @@
 use std::collections::HashMap;
 
+use beholder_core::bicorne::{Adjust, Cause};
 use beholder_core::character::{Character, CharacterChange, HitPoints};
 use beholder_core::combat::{Encounter, Shape, ShapeKind, Source, health};
 use beholder_core::dice::{RollRecord, Visibility};
@@ -73,6 +74,20 @@ pub fn character_for(viewer: Viewer, character: &Character) -> Character {
 
 pub fn can_see_roll(viewer: Viewer, roll: &RollRecord) -> bool {
     roll.visibility == Visibility::Public || roll.roller == viewer.user || viewer.role == Role::Dm
+}
+
+pub fn can_adjust_roll(viewer: Viewer, roll: &RollRecord, adjust: &Adjust) -> bool {
+    let gm_only = matches!(
+        adjust,
+        Adjust::Push { .. }
+            | Adjust::Reroll {
+                cause: Cause::NegativeTrait(_),
+                ..
+            }
+    );
+    roll.bicorne.is_some()
+        && can_see_roll(viewer, roll)
+        && (viewer.role == Role::Dm || (!gm_only && roll.roller == viewer.user))
 }
 
 pub struct Scope<'a> {
@@ -422,10 +437,13 @@ pub fn event_for(
         | CampaignEvent::SettingsChanged { .. }
         | CampaignEvent::SourcesChanged { .. }
         | CampaignEvent::SystemChosen { .. }
+        | CampaignEvent::PoolChanged { .. }
         | CampaignEvent::EntryHidden { .. }
         | CampaignEvent::CharacterDeleted { .. }
         | CampaignEvent::PartyMemberSaved { .. } => Some(event.clone()),
-        CampaignEvent::Rolled { roll } => can_see_roll(viewer, roll).then(|| event.clone()),
+        CampaignEvent::Rolled { roll } | CampaignEvent::RollAdjusted { roll } => {
+            can_see_roll(viewer, roll).then(|| event.clone())
+        }
         CampaignEvent::MapSaved { .. }
         | CampaignEvent::MapDeleted { .. }
         | CampaignEvent::CellsSet { .. }
@@ -535,6 +553,7 @@ pub fn campaign_for(viewer: Viewer, campaign: &Campaign) -> Campaign {
             .filter_map(|m| map_for(viewer, m))
             .collect(),
         system: campaign.system,
+        gm_pool: campaign.gm_pool,
     }
 }
 
@@ -1373,6 +1392,7 @@ mod tests {
                 visibility,
                 physical: false,
                 targets: Vec::new(),
+                bicorne: None,
             }
         };
         // (roller, visibility, [DM sees, P1 sees, P2 sees])
@@ -1395,6 +1415,84 @@ mod tests {
                 assert_eq!(
                     event_for(v(who), &scope(&no_notes(), false), &event).is_some(),
                     see
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn bicorne_adjust_matrix() {
+        use beholder_core::bicorne::{BicorneDie, BicorneRoll};
+        use beholder_core::dice::{Expr, roll};
+        let record = |visibility: Visibility, bicorne: bool| {
+            let expr = Expr::parse("3d6").unwrap();
+            RollRecord {
+                id: beholder_core::CommandId(Uuid::from_bytes([4; 16])),
+                roller: uid(P1),
+                at: UnixMillis(0),
+                character: None,
+                context: String::new(),
+                outcome: roll(&expr, |_| 3),
+                expr,
+                visibility,
+                physical: false,
+                targets: Vec::new(),
+                bicorne: bicorne.then(|| {
+                    Box::new(BicorneRoll {
+                        character: None,
+                        score: 5,
+                        difficulty: None,
+                        dice: vec![
+                            BicorneDie {
+                                face: 3,
+                                cancelled: false
+                            };
+                            3
+                        ],
+                        wound_face: None,
+                        steps: Vec::new(),
+                        assumed: false,
+                    })
+                }),
+            }
+        };
+        let own = Adjust::Reroll {
+            die: 0,
+            cause: Cause::Trait("Logique".into()),
+        };
+        let forced = Adjust::Reroll {
+            die: 0,
+            cause: Cause::NegativeTrait("Colérique".into()),
+        };
+        let push = Adjust::Push { die: 0, to: 4 };
+        // (visibility, Bicorne test, adjustment, [DM, roller P1, other player P2])
+        let rows = [
+            (Visibility::Public, true, &own, [true, true, false]),
+            (
+                Visibility::Public,
+                true,
+                &Adjust::RerollAll,
+                [true, true, false],
+            ),
+            (
+                Visibility::Public,
+                true,
+                &Adjust::Assume,
+                [true, true, false],
+            ),
+            (Visibility::Public, true, &forced, [true, false, false]),
+            (Visibility::Public, true, &push, [true, false, false]),
+            (Visibility::ToDm, true, &push, [true, false, false]),
+            (Visibility::ToDm, true, &own, [true, true, false]),
+            (Visibility::Public, false, &push, [false, false, false]),
+        ];
+        for (visibility, bicorne, adjust, want) in rows {
+            let r = record(visibility, bicorne);
+            for (who, may) in [DM, P1, P2].into_iter().zip(want) {
+                assert_eq!(
+                    can_adjust_roll(v(who), &r, adjust),
+                    may,
+                    "{who} {visibility:?} {adjust:?}"
                 );
             }
         }

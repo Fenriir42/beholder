@@ -329,7 +329,37 @@ mod tests {
             visibility: Visibility::ToDm,
             physical: false,
             targets: Vec::new(),
+            bicorne: None,
         }
+    }
+
+    fn bicorne_roll() -> beholder_core::dice::RollRecord {
+        use beholder_core::bicorne::{Adjust, BicorneDie, BicorneRoll, Cause, Step};
+        let mut r = roll_record();
+        r.bicorne = Some(Box::new(BicorneRoll {
+            character: Some(character().id),
+            score: 8,
+            difficulty: Some(15),
+            dice: [5, 5, 6]
+                .map(|face| BicorneDie {
+                    face,
+                    cancelled: face == 6,
+                })
+                .to_vec(),
+            wound_face: Some(3),
+            steps: vec![Step {
+                by: uid(1),
+                adjust: Adjust::Turn {
+                    die: 0,
+                    to: 4,
+                    cause: Cause::Specialisation("Mécanique".into()),
+                },
+                faces: vec![4, 5, 6],
+            }],
+            assumed: false,
+        }));
+        r.sync_bicorne();
+        r
     }
 
     fn character() -> beholder_core::character::Character {
@@ -495,9 +525,15 @@ mod tests {
         ]
         .into_iter()
         .chain(map_events())
-        .chain([CampaignEvent::SystemChosen {
-            system: beholder_core::compendium::GameSystem::Bicorne,
-        }])
+        .chain([
+            CampaignEvent::SystemChosen {
+                system: beholder_core::compendium::GameSystem::Bicorne,
+            },
+            CampaignEvent::RollAdjusted {
+                roll: Box::new(bicorne_roll()),
+            },
+            CampaignEvent::PoolChanged { pool: 3 },
+        ])
         .collect()
     }
 
@@ -843,6 +879,26 @@ mod tests {
                 visibility: beholder_core::dice::Visibility::ToDm,
                 targets: Vec::new(),
             },
+            beholder_core::dice::DiceOp::Bicorne {
+                dice: 5,
+                score: 8,
+                difficulty: Some(15),
+                context: "Érudition".into(),
+                character: Some(character().id),
+                physical: false,
+                visibility: beholder_core::dice::Visibility::Public,
+            },
+            beholder_core::dice::DiceOp::BicorneAdjust {
+                roll: cmd_id(11),
+                adjust: beholder_core::bicorne::Adjust::Reroll {
+                    die: 1,
+                    cause: beholder_core::bicorne::Cause::NegativeTrait("Colérique".into()),
+                },
+            },
+            beholder_core::dice::DiceOp::BicorneAdjust {
+                roll: cmd_id(11),
+                adjust: beholder_core::bicorne::Adjust::Push { die: 0, to: 6 },
+            },
         ];
         msgs.extend(dice_ops.into_iter().map(|op| {
             ClientMsg::Command(Command {
@@ -986,7 +1042,9 @@ mod tests {
             | CampaignEvent::RoomDeleted { .. }
             | CampaignEvent::MapNoteSaved { .. }
             | CampaignEvent::MapReplaced { .. }
-            | CampaignEvent::SystemChosen { .. } => {}
+            | CampaignEvent::SystemChosen { .. }
+            | CampaignEvent::RollAdjusted { .. }
+            | CampaignEvent::PoolChanged { .. } => {}
         }
         match n {
             NoteOp::Create { .. }

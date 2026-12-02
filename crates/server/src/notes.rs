@@ -159,6 +159,8 @@ pub(crate) fn project(
         | CampaignEvent::SettingsChanged { .. }
         | CampaignEvent::SourcesChanged { .. }
         | CampaignEvent::SystemChosen { .. }
+        | CampaignEvent::RollAdjusted { .. }
+        | CampaignEvent::PoolChanged { .. }
         | CampaignEvent::EntryHidden { .. }
         | CampaignEvent::CharacterSaved { .. }
         | CampaignEvent::CharacterDeleted { .. }

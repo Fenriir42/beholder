@@ -6,6 +6,7 @@ use leptos::task::spawn_local;
 use crate::app::{error_key, use_app};
 use crate::i18n::{I18n, use_i18n};
 use crate::ipc;
+use crate::screens::bicorne_roll::{BicorneRollCard, NpcTest};
 use crate::screens::combat::{ApplyRoll, Economy, mark_character, target_names};
 
 #[derive(serde::Serialize)]
@@ -134,7 +135,7 @@ fn natural_key(r: &RollRecord) -> Option<&'static str> {
     }
 }
 
-fn member_name(campaign: CampaignId, user: UserId) -> String {
+pub(crate) fn member_name(campaign: CampaignId, user: UserId) -> String {
     let ctx = use_app();
     ctx.view.with_untracked(|v| {
         v.campaigns
@@ -264,6 +265,16 @@ pub fn DiceLog(id: CampaignId) -> impl IntoView {
     let results = RwSignal::new(String::new());
     let error = RwSignal::new(None::<&'static str>);
     let parse = move || Expr::parse(&expression.get_untracked()).ok();
+    let bicorne = Memo::new(move |_| {
+        ctx.view.with(|v| {
+            v.campaigns
+                .iter()
+                .find(|c| c.campaign.id == id)
+                .is_some_and(|c| {
+                    c.campaign.system == beholder_core::compendium::GameSystem::Bicorne
+                })
+        })
+    });
     let roll = move |ev: leptos::ev::SubmitEvent| {
         ev.prevent_default();
         match parse() {
@@ -321,6 +332,19 @@ pub fn DiceLog(id: CampaignId) -> impl IntoView {
             .rev()
             .map(|r| {
                 let extra = marks(i18n, &r).join(" · ");
+                if r.bicorne.is_some() {
+                    return view! {
+                        <li class="row roll-row">
+                            <span class="grow">
+                                <strong>{who(&r, id)}</strong>
+                                <span class="muted small">" · "{r.context.clone()}</span>
+                                {(!extra.is_empty()).then(|| view! { <span class="small">" · "{extra.clone()}</span> })}
+                                <BicorneRollCard campaign=id roll=r.clone()/>
+                            </span>
+                        </li>
+                    }
+                    .into_any();
+                }
                 view! {
                     <li class="row roll-row">
                         <span class="grow">
@@ -334,6 +358,7 @@ pub fn DiceLog(id: CampaignId) -> impl IntoView {
                         <ApplyRoll campaign=id roll=r.clone()/>
                     </li>
                 }
+                .into_any()
             })
             .collect_view();
         view! {
@@ -360,6 +385,7 @@ pub fn DiceLog(id: CampaignId) -> impl IntoView {
                 </div>
                 {move || error.get().map(|k| view! { <p class="error" role="alert">{move || i18n.t(k)}</p> })}
             </form>
+            {move || bicorne.get().then(|| view! { <NpcTest campaign=id/> })}
             <RollToast roller=roller/>
             {log}
         </section>

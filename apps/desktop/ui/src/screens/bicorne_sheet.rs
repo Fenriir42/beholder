@@ -2,11 +2,12 @@ use beholder_core::bicorne::{
     Anomaly, Attribute, BicorneSheet, BicorneSkill, Specialisation, Trait, WoundBox, WoundKind,
 };
 use beholder_core::character::{Character, CharacterChange, CharacterOp};
-use beholder_core::{CampaignId, Role};
+use beholder_core::{CampaignId, CommandId, Role};
 use leptos::prelude::*;
 
 use crate::app::use_app;
 use crate::i18n::use_i18n;
+use crate::screens::bicorne_roll::{BicorneRollCard, TestOptions, TestOptionsBar, send_dice};
 use crate::screens::sheet::{on_num, send};
 
 pub(crate) fn bicorne_skill_key(s: BicorneSkill) -> &'static str {
@@ -41,7 +42,12 @@ fn wound_key(k: WoundKind) -> &'static str {
 const KINDS: [WoundKind; 3] = [WoundKind::Scratch, WoundKind::Light, WoundKind::Serious];
 
 #[component]
-pub fn BicorneSheetView(campaign: CampaignId, ch: Character) -> impl IntoView {
+pub fn BicorneSheetView(
+    campaign: CampaignId,
+    ch: Character,
+    options: TestOptions,
+    last: RwSignal<Option<CommandId>>,
+) -> impl IntoView {
     let ctx = use_app();
     let i18n = use_i18n();
     let id = ch.id;
@@ -64,6 +70,32 @@ pub fn BicorneSheetView(campaign: CampaignId, ch: Character) -> impl IntoView {
         change(CharacterChange::Bicorne(Box::new(s)));
     };
     let s = sheet.get_value();
+    let test = move |score: u8, key: &'static str| {
+        let op = options.op(i16::from(score), i18n.t(key), Some(id));
+        send_dice(campaign, op, Some(last));
+    };
+    let roll_button = move |score: u8, key: &'static str| {
+        view! {
+            <button type="button" class="ghost small"
+                aria-label=move || i18n.tr("bic-roll-for", &[("name", i18n.t(key).into())])
+                on:click=move |_| test(score, key)>
+                {move || i18n.t("bic-roll")}
+            </button>
+        }
+    };
+    let latest = Memo::new(move |_| {
+        let wanted = last.get()?;
+        ctx.view.with(|v| {
+            v.campaigns
+                .iter()
+                .find(|c| c.campaign.id == campaign)?
+                .campaign
+                .rolls
+                .iter()
+                .find(|r| r.id == wanted)
+                .cloned()
+        })
+    });
 
     let skills = BicorneSkill::ALL
         .into_iter()
@@ -75,6 +107,7 @@ pub fn BicorneSheetView(campaign: CampaignId, ch: Character) -> impl IntoView {
                     <input type="number" min="0" max="20" prop:value=score.to_string()
                         aria-label=move || i18n.t(bicorne_skill_key(k))
                         on:change=on_num(move |v: u8| save(&|s| s.skills[k.index()] = v.min(20)))/>
+                    {roll_button(score, bicorne_skill_key(k))}
                 </div>
             }
         })
@@ -90,6 +123,7 @@ pub fn BicorneSheetView(campaign: CampaignId, ch: Character) -> impl IntoView {
                     <input type="number" min="0" max="40" prop:value=score.to_string()
                         aria-label=move || i18n.t(attribute_key(a))
                         on:change=on_num(move |v: u8| save(&|s| s.attributes[a.index()] = v.min(40)))/>
+                    {roll_button(score, attribute_key(a))}
                 </div>
             }
         })
@@ -321,6 +355,11 @@ pub fn BicorneSheetView(campaign: CampaignId, ch: Character) -> impl IntoView {
                     <p class="muted">{move || i18n.t("system-bicorne")}</p>
                 </div>
             </header>
+            <fieldset class="sheet-section">
+                <legend>{move || i18n.t("bic-test")}</legend>
+                <TestOptionsBar options=options/>
+                {move || latest.get().map(|r| view! { <BicorneRollCard campaign=campaign roll=r/> })}
+            </fieldset>
             <fieldset class="sheet-section">
                 <legend>{move || i18n.t("bic-skills")}</legend>
                 <div class="abilities">{skills}</div>
