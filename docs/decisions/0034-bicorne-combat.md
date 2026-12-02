@@ -12,6 +12,7 @@ The group chose full Bicorne combat: initiative 2d6 + Réflexes with ties broken
 - **Damage:** `EncounterOp::Wound { damage, light, serious }` (DM only). The chosen wounds are checked first, the rest goes to scratches, then to the next free light and serious boxes. A player character's wounds are written to the sheet (`CharacterSaved`); an NPC's to the combatant.
 - **End of round:** in Bicorne campaigns, `NextTurn` that starts a new round gives every combatant still standing one point of damage.
 - **Secrecy:** under vague or hidden combat visibility, players don't receive NPCs' Bicorne stats or wounds, and the difficulty of an attack against an NPC is removed from their copy of the roll (`permissions::roll_for`), with matrix cases.
+- **Versions:** `PROTOCOL_VERSION` is 16 and the client cache schema is 15, so development builds from before this change refuse each other instead of misreading the new layouts.
 - **Storage:** encounters stored before this decode through a layout without the new field, and every layout is tried with an exact, whole-body decode.
 
 ## Alternatives
