@@ -154,6 +154,32 @@ pub fn meta(i18n: I18n, f: &Facets) -> String {
             "cmp-feature",
             &[("class", class.clone().into()), ("level", (*level).into())],
         ),
+        Facets::Rule { section, .. } => format!("{} · {section}", kind_label(i18n, f.kind())),
+        Facets::BicorneWeapon {
+            odd,
+            even,
+            triumph,
+            range,
+            reload,
+        } => {
+            let s = i18n.tr(
+                "cmp-bicorne-weapon",
+                &[
+                    ("odd", (*odd).into()),
+                    ("even", (*even).into()),
+                    ("triumph", (*triumph).into()),
+                    ("range", range.clone().into()),
+                ],
+            );
+            if *reload == 0 {
+                s
+            } else {
+                format!(
+                    "{s} · {}",
+                    i18n.tr("cmp-reload", &[("turns", (*reload).into())])
+                )
+            }
+        }
         Facets::Class
         | Facets::Species
         | Facets::Background
@@ -199,6 +225,14 @@ pub fn Compendium(id: CampaignId) -> impl IntoView {
                 .find(|c| c.campaign.id == id)
                 .map(|c| c.campaign.sources.clone())
                 .unwrap_or_default()
+        })
+    });
+    let system = Memo::new(move |_| {
+        ctx.view.with(|v| {
+            v.campaigns
+                .iter()
+                .find(|c| c.campaign.id == id)
+                .map_or(GameSystem::Dnd5e, |c| c.campaign.system)
         })
     });
     let me = Memo::new(move |_| ctx.view.with(|v| v.user.as_ref().map(|u| u.id)));
@@ -272,6 +306,7 @@ pub fn Compendium(id: CampaignId) -> impl IntoView {
     Effect::new(move |_| {
         let q = SearchQuery {
             sources: enabled.get(),
+            system: Some(system.get()),
             hidden: if roles.get().0 {
                 Vec::new()
             } else {
@@ -800,9 +835,12 @@ pub fn Compendium(id: CampaignId) -> impl IntoView {
                         <span>{move || i18n.t("cmp-kind")}</span>
                         <select prop:value=kind_value on:change=pick_kind>
                             <option value="">{move || i18n.t("cmp-all-kinds")}</option>
-                            {Kind::ALL.into_iter().map(|k| view! {
-                                <option value=k.as_str()>{move || i18n.t(&format!("kinds-{}", k.as_str()))}</option>
-                            }).collect_view()}
+                            {move || {
+                                let here = system.get();
+                                Kind::ALL.into_iter().filter(|k| k.system().is_none_or(|s| s == here)).map(|k| view! {
+                                    <option value=k.as_str()>{move || i18n.t(&format!("kinds-{}", k.as_str()))}</option>
+                                }).collect_view()
+                            }}
                         </select>                    </label>
                     {filters}
                     <Choice label=text_label("cmp-source-filter")

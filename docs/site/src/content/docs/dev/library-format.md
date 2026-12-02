@@ -53,7 +53,7 @@ entries:
 
 | Field | Required | Value |
 |---|---|---|
-| `kind` | yes | `spell`, `monster`, `magic-item`, `equipment`, `class`, `subclass`, `species`, `background`, `feat`, `feature`, `trait`, `condition` |
+| `kind` | yes | `spell`, `monster`, `magic-item`, `equipment`, `class`, `subclass`, `species`, `background`, `feat`, `feature`, `trait`, `condition`, `rule`, `bicorne-weapon` |
 | `name` | yes | 1 to 120 characters |
 | `book` | no | 1 to 120 characters |
 | `rules` | no | `"2024"` (default), `"2014"` or `level-up` |
@@ -69,7 +69,11 @@ entries:
 | `equipment`, `feat` | `category` (required) |
 | `subclass` | `class` (required) |
 | `feature` | `class` and `level` (1–20), both required |
+| `rule` | `section` (required), `system`: `dnd5e` (default) or `bicorne` |
+| `bicorne-weapon` | `odd`, `even`, `triumph` (damage for an odd, even or Triomphe result, 0–30) and `range`, all required; `reload` (turns, 0–20, default 0) |
 | others | none |
+
+`rule` and `bicorne-weapon` entries belong to a game system. The compendium of a campaign only shows entries of its own system; every other kind is D&D 5e.
 
 Facet strings are limited to 80 characters and a spell to 32 classes. Unknown fields are ignored.
 

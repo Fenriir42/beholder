@@ -47,6 +47,14 @@ impl LibraryDraft {
             Facets::Equipment { category } | Facets::Feat { category } => short(category),
             Facets::Subclass { class } => short(class),
             Facets::Feature { class, level } => short(class) && (1..=20).contains(level),
+            Facets::Rule { section, .. } => short(section),
+            Facets::BicorneWeapon {
+                odd,
+                even,
+                triumph,
+                range,
+                reload,
+            } => *odd <= 30 && *even <= 30 && *triumph <= 30 && *reload <= 20 && short(range),
             Facets::Class
             | Facets::Species
             | Facets::Background

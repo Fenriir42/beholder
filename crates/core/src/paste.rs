@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-use crate::compendium::{ChallengeRating, Facets, Kind};
+use crate::compendium::{ChallengeRating, Facets, GameSystem, Kind};
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Pasted {
@@ -476,6 +476,23 @@ pub fn default_facets(kind: Kind) -> (Facets, bool) {
         Kind::Background => (Facets::Background, true),
         Kind::Trait => (Facets::Trait, true),
         Kind::Condition => (Facets::Condition, true),
+        Kind::Rule => (
+            Facets::Rule {
+                system: GameSystem::Dnd5e,
+                section: unknown(),
+            },
+            false,
+        ),
+        Kind::BicorneWeapon => (
+            Facets::BicorneWeapon {
+                odd: 0,
+                even: 0,
+                triumph: 0,
+                range: unknown(),
+                reload: 0,
+            },
+            false,
+        ),
     }
 }
 

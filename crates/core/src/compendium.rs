@@ -17,10 +17,26 @@ pub enum RulesVersion {
     LevelUp,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum GameSystem {
+    #[default]
     Dnd5e,
     Bicorne,
+}
+
+impl GameSystem {
+    pub const ALL: [Self; 2] = [Self::Dnd5e, Self::Bicorne];
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Dnd5e => "dnd5e",
+            Self::Bicorne => "bicorne",
+        }
+    }
+
+    pub fn parse(s: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|g| g.as_str() == s)
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -149,9 +165,28 @@ pub enum Facets {
     },
     Trait,
     Condition,
+    Rule {
+        system: GameSystem,
+        section: String,
+    },
+    BicorneWeapon {
+        odd: u8,
+        even: u8,
+        triumph: u8,
+        range: String,
+        reload: u8,
+    },
 }
 
 impl Facets {
+    pub fn system(&self) -> GameSystem {
+        match self {
+            Self::Rule { system, .. } => *system,
+            Self::BicorneWeapon { .. } => GameSystem::Bicorne,
+            _ => GameSystem::Dnd5e,
+        }
+    }
+
     pub fn kind(&self) -> Kind {
         match self {
             Self::Spell { .. } => Kind::Spell,
@@ -166,6 +201,8 @@ impl Facets {
             Self::Feature { .. } => Kind::Feature,
             Self::Trait => Kind::Trait,
             Self::Condition => Kind::Condition,
+            Self::Rule { .. } => Kind::Rule,
+            Self::BicorneWeapon { .. } => Kind::BicorneWeapon,
         }
     }
 }
@@ -184,10 +221,12 @@ pub enum Kind {
     Feature,
     Trait,
     Condition,
+    Rule,
+    BicorneWeapon,
 }
 
 impl Kind {
-    pub const ALL: [Self; 12] = [
+    pub const ALL: [Self; 14] = [
         Self::Spell,
         Self::Monster,
         Self::MagicItem,
@@ -200,7 +239,17 @@ impl Kind {
         Self::Feature,
         Self::Trait,
         Self::Condition,
+        Self::Rule,
+        Self::BicorneWeapon,
     ];
+
+    pub fn system(self) -> Option<GameSystem> {
+        match self {
+            Self::Rule => None,
+            Self::BicorneWeapon => Some(GameSystem::Bicorne),
+            _ => Some(GameSystem::Dnd5e),
+        }
+    }
 
     pub fn as_str(self) -> &'static str {
         match self {
@@ -216,6 +265,8 @@ impl Kind {
             Self::Feature => "feature",
             Self::Trait => "trait",
             Self::Condition => "condition",
+            Self::Rule => "rule",
+            Self::BicorneWeapon => "bicorne-weapon",
         }
     }
 
@@ -237,6 +288,8 @@ pub struct SearchQuery {
     pub source: Option<String>,
     pub sources: Vec<String>,
     pub hidden: Vec<String>,
+    #[serde(default)]
+    pub system: Option<GameSystem>,
 }
 
 impl SearchQuery {
@@ -244,6 +297,7 @@ impl SearchQuery {
         if !self.sources.iter().any(|s| s == source)
             || self.source.as_deref().is_some_and(|s| s != source)
             || self.kind.is_some_and(|k| k != facets.kind())
+            || self.system.is_some_and(|s| s != facets.system())
         {
             return false;
         }
@@ -273,7 +327,9 @@ impl SearchQuery {
             | Facets::Background
             | Facets::Feat { .. }
             | Facets::Trait
-            | Facets::Condition => true,
+            | Facets::Condition
+            | Facets::Rule { .. }
+            | Facets::BicorneWeapon { .. } => true,
         }
     }
 }
@@ -354,6 +410,36 @@ mod tests {
             q(|q| q.school = Some("Evocation".into())).matches("srd", &goblin),
             "spell-only filters don't hide monsters unless a kind is chosen"
         );
+    }
+
+    #[test]
+    fn queries_keep_to_the_campaign_system() {
+        let q = |system| SearchQuery {
+            sources: vec!["library".into()],
+            system,
+            ..SearchQuery::default()
+        };
+        let pistol = Facets::BicorneWeapon {
+            odd: 8,
+            even: 9,
+            triumph: 10,
+            range: "Courte".into(),
+            reload: 3,
+        };
+        let wounds = Facets::Rule {
+            system: GameSystem::Bicorne,
+            section: "Combat".into(),
+        };
+        let bicorne = q(Some(GameSystem::Bicorne));
+        let dnd = q(Some(GameSystem::Dnd5e));
+        assert!(bicorne.matches("library", &pistol) && bicorne.matches("library", &wounds));
+        assert!(!dnd.matches("library", &pistol) && !dnd.matches("library", &wounds));
+        assert!(!bicorne.matches("library", &Facets::Condition));
+        assert!(q(None).matches("library", &pistol));
+        assert_eq!(Kind::Rule.system(), None);
+        for g in GameSystem::ALL {
+            assert_eq!(GameSystem::parse(g.as_str()), Some(g));
+        }
     }
 
     #[test]

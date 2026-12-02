@@ -1,6 +1,6 @@
 use std::path::Path;
 
-use beholder_core::compendium::{ChallengeRating, Facets, Kind, RulesVersion};
+use beholder_core::compendium::{ChallengeRating, Facets, GameSystem, Kind, RulesVersion};
 use beholder_core::paste::{default_facets, parse_cr};
 use beholder_core::{NoteBody, NoteTitle};
 use serde_json::{Map, Value, json};
@@ -1000,6 +1000,27 @@ pub fn to_draft(v: &Value) -> Option<Draft> {
         Facets::Subclass { class } | Facets::Feature { class, .. } => {
             if let Some(c) = str_of("class") {
                 *class = c;
+            }
+        }
+        Facets::Rule { system, section } => {
+            if let Some(g) = str_of("system").as_deref().and_then(GameSystem::parse) {
+                *system = g;
+            }
+            if let Some(c) = str_of("section") {
+                *section = c;
+            }
+        }
+        Facets::BicorneWeapon {
+            odd,
+            even,
+            triumph,
+            range,
+            reload,
+        } => {
+            let n = |k: &str| v.get(k).and_then(Value::as_u64).unwrap_or(0).min(30) as u8;
+            (*odd, *even, *triumph, *reload) = (n("odd"), n("even"), n("triumph"), n("reload"));
+            if let Some(r) = str_of("range") {
+                *range = r;
             }
         }
         Facets::Class

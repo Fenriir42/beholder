@@ -1,4 +1,4 @@
-use beholder_core::compendium::{ChallengeRating, Entry, Facets, Kind, RulesVersion};
+use beholder_core::compendium::{ChallengeRating, Entry, Facets, GameSystem, Kind, RulesVersion};
 use beholder_core::{NoteBody, NoteTitle};
 use serde::{Deserialize, Serialize};
 
@@ -74,6 +74,20 @@ pub struct FileEntry {
     pub attunement: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub class: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub system: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub section: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub odd: Option<u8>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub even: Option<u8>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub triumph: Option<u8>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub range: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reload: Option<u8>,
     #[serde(default)]
     pub text: String,
 }
@@ -172,6 +186,21 @@ fn entry_to_file(e: &Entry) -> FileEntry {
             f.class = Some(class.clone());
             f.level = Some(*level);
         }
+        Facets::Rule { system, section } => {
+            f.system = Some(system.as_str().to_owned());
+            f.section = Some(section.clone());
+        }
+        Facets::BicorneWeapon {
+            odd,
+            even,
+            triumph,
+            range,
+            reload,
+        } => {
+            (f.odd, f.even, f.triumph, f.reload) =
+                (Some(*odd), Some(*even), Some(*triumph), Some(*reload));
+            f.range = Some(range.clone());
+        }
         Facets::Class
         | Facets::Species
         | Facets::Background
@@ -228,6 +257,20 @@ pub fn parse_entry(f: &FileEntry) -> Result<Parsed, String> {
         Kind::Background => Facets::Background,
         Kind::Trait => Facets::Trait,
         Kind::Condition => Facets::Condition,
+        Kind::Rule => Facets::Rule {
+            system: match f.system.as_deref().map(str::trim) {
+                None => GameSystem::Dnd5e,
+                Some(s) => GameSystem::parse(s).ok_or_else(|| format!("unknown system \"{s}\""))?,
+            },
+            section: req(&f.section, "section")?,
+        },
+        Kind::BicorneWeapon => Facets::BicorneWeapon {
+            odd: f.odd.ok_or("missing odd")?,
+            even: f.even.ok_or("missing even")?,
+            triumph: f.triumph.ok_or("missing triumph")?,
+            range: req(&f.range, "range")?,
+            reload: f.reload.unwrap_or(0),
+        },
     };
     Ok(Parsed {
         name: NoteTitle::new(&f.name).map_err(|e| format!("name: {e}"))?,
@@ -307,6 +350,34 @@ mod tests {
             assert_eq!(p.rules, RulesVersion::R2024);
             assert_eq!(p.text.as_str(), "A lance of *fire*.");
         }
+    }
+
+    #[test]
+    fn bicorne_entries_round_trip() {
+        let pistol = Entry {
+            facets: Facets::BicorneWeapon {
+                odd: 8,
+                even: 9,
+                triumph: 10,
+                range: "Courte".into(),
+                reload: 3,
+            },
+            ..spell()
+        };
+        let rule = Entry {
+            facets: Facets::Rule {
+                system: GameSystem::Bicorne,
+                section: "Combat".into(),
+            },
+            ..spell()
+        };
+        let text = export(&[pistol.clone(), rule.clone()], FileFormat::Json).unwrap();
+        let back = read(&text, FileFormat::Json).unwrap();
+        assert_eq!(parse_entry(&back[0]).unwrap().facets, pistol.facets);
+        assert_eq!(parse_entry(&back[1]).unwrap().facets, rule.facets);
+        let mut f = back[1].clone();
+        f.system = Some("gurps".into());
+        assert!(parse_entry(&f).unwrap_err().contains("unknown system"));
     }
 
     #[test]

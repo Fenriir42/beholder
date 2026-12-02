@@ -1,4 +1,4 @@
-use beholder_core::compendium::{ChallengeRating, Entry, Facets, Kind, RulesVersion};
+use beholder_core::compendium::{ChallengeRating, Entry, Facets, GameSystem, Kind, RulesVersion};
 use beholder_core::library::LibraryDraft;
 use beholder_core::{LibraryId, NoteBody, NoteTitle, ValidationError};
 use beholder_ipc::IpcError;
@@ -8,7 +8,7 @@ use leptos::task::spawn_local;
 use crate::app::{error_key, use_app};
 use crate::i18n::use_i18n;
 use crate::ipc;
-use crate::screens::compendium::{kind_label, rules_label};
+use crate::screens::compendium::{kind_label, rules_label, system_key};
 
 const SIZES: [&str; 6] = ["Tiny", "Small", "Medium", "Large", "Huge", "Gargantuan"];
 
@@ -46,6 +46,13 @@ struct Fields {
     category: String,
     attunement: bool,
     class: String,
+    system: GameSystem,
+    section: String,
+    odd: u8,
+    even: u8,
+    triumph: u8,
+    range: String,
+    reload: u8,
 }
 
 impl Fields {
@@ -95,6 +102,20 @@ impl Fields {
             Facets::Feature { class, level } => {
                 out.class = class.clone();
                 out.level = *level;
+            }
+            Facets::Rule { system, section } => {
+                out.system = *system;
+                out.section = section.clone();
+            }
+            Facets::BicorneWeapon {
+                odd,
+                even,
+                triumph,
+                range,
+                reload,
+            } => {
+                (out.odd, out.even, out.triumph, out.reload) = (*odd, *even, *triumph, *reload);
+                out.range = range.clone();
             }
             Facets::Class
             | Facets::Species
@@ -149,6 +170,17 @@ impl Fields {
             Kind::Background => Facets::Background,
             Kind::Trait => Facets::Trait,
             Kind::Condition => Facets::Condition,
+            Kind::Rule => Facets::Rule {
+                system: self.system,
+                section: t(&self.section),
+            },
+            Kind::BicorneWeapon => Facets::BicorneWeapon {
+                odd: self.odd,
+                even: self.even,
+                triumph: self.triumph,
+                range: t(&self.range),
+                reload: self.reload,
+            },
         }
     }
 }
@@ -357,6 +389,31 @@ pub fn EntryEditor(existing: Option<Entry>, on_done: Callback<Option<String>>) -
         Kind::Feature => view! {
             {text_input(|f| f.class.clone(), |f, v| f.class = v, "cmp-class")}
             {number(|f| f.level, |f, v| f.level = v, 1..=20, "cmp-level")}
+        }
+        .into_any(),
+        Kind::Rule => view! {
+            <label class="filter">
+                <span>{move || i18n.t("game-system")}</span>
+                <select prop:value=move || fields.with(|f| f.system.as_str())
+                    on:change=move |ev| {
+                        if let Some(g) = GameSystem::parse(&event_target_value(&ev)) {
+                            fields.update(|f| f.system = g);
+                        }
+                    }>
+                    {GameSystem::ALL.into_iter().map(|g| view! {
+                        <option value=g.as_str()>{move || i18n.t(system_key(g))}</option>
+                    }).collect_view()}
+                </select>
+            </label>
+            {text_input(|f| f.section.clone(), |f, v| f.section = v, "lib-section")}
+        }
+        .into_any(),
+        Kind::BicorneWeapon => view! {
+            {number(|f| f.odd, |f, v| f.odd = v, 0..=30, "lib-odd")}
+            {number(|f| f.even, |f, v| f.even = v, 0..=30, "lib-even")}
+            {number(|f| f.triumph, |f, v| f.triumph = v, 0..=30, "lib-triumph")}
+            {text_input(|f| f.range.clone(), |f, v| f.range = v, "lib-range")}
+            {number(|f| f.reload, |f, v| f.reload = v, 0..=20, "lib-reload")}
         }
         .into_any(),
         Kind::Class | Kind::Species | Kind::Background | Kind::Trait | Kind::Condition => {

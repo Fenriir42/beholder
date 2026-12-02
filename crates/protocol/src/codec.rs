@@ -554,7 +554,31 @@ mod tests {
             })
         }));
         let e = library_entry();
+        let bicorne = |facets| library::LibraryDraft {
+            id: e.id,
+            name: e.name.clone(),
+            facets,
+            text: e.text.clone(),
+            book: None,
+            rules: e.rules,
+        };
+        let bicorne_drafts = vec![
+            bicorne(compendium::Facets::Rule {
+                system: compendium::GameSystem::Bicorne,
+                section: "Combat".into(),
+            }),
+            bicorne(compendium::Facets::BicorneWeapon {
+                odd: 8,
+                even: 9,
+                triumph: 10,
+                range: "Courte".into(),
+                reload: 3,
+            }),
+        ];
         let library_ops = vec![
+            library::LibraryOp::SaveMany {
+                drafts: bicorne_drafts,
+            },
             library::LibraryOp::Save {
                 draft: library::LibraryDraft {
                     id: e.id,
