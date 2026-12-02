@@ -261,6 +261,14 @@ mod tests {
             health: Some(Health::Healthy),
             speed: None,
             used: beholder_core::combat::TurnUse::default(),
+            bicorne: Some(Box::new(beholder_core::bicorne::Foe {
+                combat: 4,
+                reflexes: 7,
+                defense: 9,
+                observation: 3,
+                wounds: beholder_core::bicorne::Foe::track(3, 1, 0),
+                out: false,
+            })),
         });
         e.shapes.push(Shape {
             id: beholder_core::ShapeId(Uuid::from_bytes([4; 16])),
@@ -357,6 +365,12 @@ mod tests {
                 faces: vec![4, 5, 6],
             }],
             assumed: false,
+            attack: Some(beholder_core::bicorne::AttackInfo {
+                encounter: encounter().id,
+                target: encounter().combatants[0].id,
+                weapon: [8, 9, 10],
+                hidden: true,
+            }),
         }));
         r.sync_bicorne();
         r
@@ -751,6 +765,13 @@ mod tests {
                     moved: 25,
                 },
             },
+            beholder_core::combat::EncounterOp::Wound {
+                id: encounter().id,
+                combatant: encounter().combatants[0].id,
+                damage: 7,
+                light: 1,
+                serious: 0,
+            },
         ];
         msgs.extend(encounter_ops.into_iter().map(|op| {
             ClientMsg::Command(Command {
@@ -887,6 +908,13 @@ mod tests {
                 character: Some(character().id),
                 physical: false,
                 visibility: beholder_core::dice::Visibility::Public,
+                attack: Some(beholder_core::bicorne::Attack {
+                    encounter: encounter().id,
+                    target: encounter().combatants[0].id,
+                    reflexes: false,
+                    steps: 1,
+                    weapon: [6, 7, 9],
+                }),
             },
             beholder_core::dice::DiceOp::BicorneAdjust {
                 roll: cmd_id(11),

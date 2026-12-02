@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-use crate::ids::{CharacterId, UserId};
+use crate::ids::{CharacterId, CombatantId, EncounterId, UserId};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum BicorneSkill {
@@ -88,6 +88,7 @@ pub struct BicorneSheet {
     pub filouterie_max: u8,
     pub wounds: Vec<WoundBox>,
     pub anomaly: Anomaly,
+    pub out: bool,
 }
 
 const MAX_TEXT: usize = 120;
@@ -113,6 +114,7 @@ impl Default for BicorneSheet {
             filouterie_max: 0,
             wounds,
             anomaly: Anomaly::default(),
+            out: false,
         }
     }
 }
@@ -191,6 +193,133 @@ pub struct BicorneRoll {
     pub wound_face: Option<u8>,
     pub steps: Vec<Step>,
     pub assumed: bool,
+    pub attack: Option<AttackInfo>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Attack {
+    pub encounter: EncounterId,
+    pub target: CombatantId,
+    pub reflexes: bool,
+    pub steps: u8,
+    pub weapon: [u8; 3],
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AttackInfo {
+    pub encounter: EncounterId,
+    pub target: CombatantId,
+    pub weapon: [u8; 3],
+    pub hidden: bool,
+}
+
+pub const MAX_STEPS: u8 = 6;
+
+impl Attack {
+    pub fn is_valid(&self) -> bool {
+        self.steps <= MAX_STEPS && self.weapon.iter().all(|w| *w <= 30)
+    }
+
+    pub fn difficulty(&self, reflexes: u8, defense: u8) -> u8 {
+        let base = if self.reflexes { reflexes } else { defense };
+        base.saturating_add(3 * self.steps)
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Foe {
+    pub combat: u8,
+    pub reflexes: u8,
+    pub defense: u8,
+    pub observation: u8,
+    pub wounds: Vec<WoundBox>,
+    pub out: bool,
+}
+
+impl Foe {
+    pub fn is_valid(&self) -> bool {
+        self.combat <= 20
+            && self.reflexes <= 40
+            && self.defense <= 40
+            && self.observation <= 20
+            && self.wounds.len() <= MAX_LIST
+            && self
+                .wounds
+                .iter()
+                .all(|w| w.face.is_none_or(|f| (1..=6).contains(&f)))
+    }
+
+    pub fn track(scratches: u8, light: u8, serious: u8) -> Vec<WoundBox> {
+        let b = |kind| WoundBox {
+            kind,
+            face: None,
+            checked: false,
+        };
+        let mut out = vec![b(WoundKind::Scratch); usize::from(scratches)];
+        out.extend(vec![b(WoundKind::Light); usize::from(light)]);
+        out.extend(vec![b(WoundKind::Serious); usize::from(serious)]);
+        out
+    }
+}
+
+fn absorbs(kind: WoundKind) -> u16 {
+    match kind {
+        WoundKind::Scratch => 1,
+        WoundKind::Light => 3,
+        WoundKind::Serious => 6,
+    }
+}
+
+pub fn capacity(wounds: &[WoundBox]) -> (u16, u16) {
+    let total = wounds.iter().map(|w| absorbs(w.kind)).sum();
+    let free = wounds
+        .iter()
+        .filter(|w| !w.checked)
+        .map(|w| absorbs(w.kind))
+        .sum();
+    (free, total)
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
+#[error("not enough free wound boxes")]
+pub struct NoFreeBox;
+
+pub fn absorb(
+    wounds: &mut [WoundBox],
+    damage: u8,
+    light: u8,
+    serious: u8,
+) -> Result<bool, NoFreeBox> {
+    let free = |w: &[WoundBox], k| w.iter().filter(|b| b.kind == k && !b.checked).count();
+    if free(wounds, WoundKind::Light) < usize::from(light)
+        || free(wounds, WoundKind::Serious) < usize::from(serious)
+    {
+        return Err(NoFreeBox);
+    }
+    let check = |w: &mut [WoundBox], k| match w.iter_mut().find(|b| b.kind == k && !b.checked) {
+        Some(b) => {
+            b.checked = true;
+            true
+        }
+        None => false,
+    };
+    for _ in 0..light {
+        check(wounds, WoundKind::Light);
+    }
+    for _ in 0..serious {
+        check(wounds, WoundKind::Serious);
+    }
+    let mut left = u16::from(damage).saturating_sub(3 * u16::from(light) + 6 * u16::from(serious));
+    while left > 0 {
+        let Some(kind) = [WoundKind::Scratch, WoundKind::Light, WoundKind::Serious]
+            .into_iter()
+            .find(|k| check(wounds, *k))
+        else {
+            return Ok(false);
+        };
+        left = left.saturating_sub(absorbs(kind));
+    }
+    Ok(true)
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -261,6 +390,16 @@ impl BicorneRoll {
 
     pub fn total(&self) -> i32 {
         self.dice_total() + i32::from(self.score)
+    }
+
+    pub fn damage(&self) -> Option<u8> {
+        let w = self.attack?.weapon;
+        match self.verdict()? {
+            Verdict::Triomphe => Some(w[2]),
+            Verdict::Success if self.total() % 2 != 0 => Some(w[0]),
+            Verdict::Success => Some(w[1]),
+            Verdict::Berezina | Verdict::Failure => None,
+        }
     }
 
     pub fn verdict(&self) -> Option<Verdict> {
@@ -437,6 +576,7 @@ mod tests {
             wound_face: None,
             steps: Vec::new(),
             assumed: false,
+            attack: None,
         }
     }
 
@@ -563,5 +703,53 @@ mod tests {
             Err(AdjustError::NotBerezina),
             "consequences are assumed once"
         );
+    }
+
+    #[test]
+    fn damage_follows_parity_and_triomphe() {
+        let mut r = roll(&[6, 5, 4]);
+        r.attack = Some(AttackInfo {
+            encounter: EncounterId::from_bytes([1; 16]),
+            target: CombatantId::from_bytes([2; 16]),
+            weapon: [8, 9, 10],
+            hidden: false,
+        });
+        r.score = 0;
+        r.difficulty = Some(12);
+        assert_eq!((r.total(), r.damage()), (15, Some(8)), "odd");
+        r.score = 1;
+        assert_eq!(r.damage(), Some(9), "even");
+        r.score = 3;
+        assert_eq!(r.damage(), Some(10), "Triomphe at 18");
+        r.score = -10;
+        assert_eq!(r.damage(), None, "a miss deals nothing");
+    }
+
+    #[test]
+    fn wounds_absorb_damage_in_order() {
+        let mut w = Foe::track(3, 1, 1);
+        assert_eq!(capacity(&w), (12, 12));
+        assert_eq!(
+            absorb(&mut w, 4, 1, 0),
+            Ok(true),
+            "a light wound and a scratch"
+        );
+        assert_eq!(capacity(&w), (8, 12));
+        assert_eq!(absorb(&mut w, 1, 1, 0), Err(NoFreeBox));
+        assert_eq!(
+            absorb(&mut w, 3, 0, 0),
+            Ok(true),
+            "two scratches, then the serious wound"
+        );
+        assert!(w.iter().all(|b| b.checked));
+        assert_eq!(absorb(&mut w, 1, 0, 0), Ok(false), "nothing left to check");
+        let attack = Attack {
+            encounter: EncounterId::from_bytes([1; 16]),
+            target: CombatantId::from_bytes([2; 16]),
+            reflexes: true,
+            steps: 2,
+            weapon: [1, 2, 3],
+        };
+        assert_eq!(attack.difficulty(7, 9), 13);
     }
 }

@@ -76,6 +76,18 @@ pub fn can_see_roll(viewer: Viewer, roll: &RollRecord) -> bool {
     roll.visibility == Visibility::Public || roll.roller == viewer.user || viewer.role == Role::Dm
 }
 
+pub fn roll_for(viewer: Viewer, settings: &CampaignSettings, roll: &RollRecord) -> RollRecord {
+    let mut r = roll.clone();
+    if viewer.role != Role::Dm
+        && settings.combat_visibility != CombatVisibility::Exact
+        && let Some(b) = &mut r.bicorne
+        && b.attack.is_some_and(|a| a.hidden)
+    {
+        b.difficulty = None;
+    }
+    r
+}
+
 pub fn can_adjust_roll(viewer: Viewer, roll: &RollRecord, adjust: &Adjust) -> bool {
     let gm_only = matches!(
         adjust,
@@ -410,6 +422,7 @@ pub fn encounter_for(
                     c.health = Some(health(c.hp));
                     c.hp = HitPoints::default();
                     c.ac = None;
+                    c.bicorne = None;
                 }
             }
         }
@@ -441,8 +454,15 @@ pub fn event_for(
         | CampaignEvent::EntryHidden { .. }
         | CampaignEvent::CharacterDeleted { .. }
         | CampaignEvent::PartyMemberSaved { .. } => Some(event.clone()),
-        CampaignEvent::Rolled { roll } | CampaignEvent::RollAdjusted { roll } => {
-            can_see_roll(viewer, roll).then(|| event.clone())
+        CampaignEvent::Rolled { roll } => {
+            can_see_roll(viewer, roll).then(|| CampaignEvent::Rolled {
+                roll: Box::new(roll_for(viewer, settings, roll)),
+            })
+        }
+        CampaignEvent::RollAdjusted { roll } => {
+            can_see_roll(viewer, roll).then(|| CampaignEvent::RollAdjusted {
+                roll: Box::new(roll_for(viewer, settings, roll)),
+            })
         }
         CampaignEvent::MapSaved { .. }
         | CampaignEvent::MapDeleted { .. }
@@ -540,7 +560,7 @@ pub fn campaign_for(viewer: Viewer, campaign: &Campaign) -> Campaign {
             .rolls
             .iter()
             .filter(|r| can_see_roll(viewer, r))
-            .cloned()
+            .map(|r| roll_for(viewer, &campaign.settings, r))
             .collect(),
         encounters: campaign
             .encounters
@@ -1174,6 +1194,7 @@ mod tests {
             health: None,
             speed: None,
             used: beholder_core::combat::TurnUse::default(),
+            bicorne: None,
         };
         let shape = |n: u8, hidden: bool, owner: Option<UserId>| Shape {
             id: sid(n),
@@ -1197,7 +1218,17 @@ mod tests {
                 Source::Character(beholder_core::CharacterId(Uuid::from_bytes([7; 16]))),
                 false,
             ),
-            fighter(2, Source::Custom, false),
+            Combatant {
+                bicorne: Some(Box::new(beholder_core::bicorne::Foe {
+                    combat: 5,
+                    reflexes: 6,
+                    defense: 8,
+                    observation: 2,
+                    wounds: beholder_core::bicorne::Foe::track(2, 1, 0),
+                    out: false,
+                })),
+                ..fighter(2, Source::Custom, false)
+            },
             fighter(3, Source::Custom, true),
         ];
         e.shapes = vec![shape(1, false, Some(uid(P1))), shape(2, true, None)];
@@ -1228,6 +1259,10 @@ mod tests {
             ),
             (HitPoints::default(), None, Some(Health::NearDeath)),
             "monster HP becomes a band"
+        );
+        assert!(
+            vague.combatants[1].bicorne.is_none() && exact.combatants[1].bicorne.is_some(),
+            "Bicorne stats and wounds go with the exact numbers"
         );
         let hidden = encounter_for(v(P2), &settings(CombatVisibility::Hidden), &e).unwrap();
         assert!(
@@ -1421,6 +1456,64 @@ mod tests {
     }
 
     #[test]
+    fn bicorne_attack_difficulty_matrix() {
+        use beholder_core::bicorne::{AttackInfo, BicorneRoll};
+        use beholder_core::dice::{Expr, roll};
+        let record = |hidden: bool| {
+            let expr = Expr::parse("3d6").unwrap();
+            RollRecord {
+                id: beholder_core::CommandId(Uuid::from_bytes([4; 16])),
+                roller: uid(P1),
+                at: UnixMillis(0),
+                character: None,
+                context: String::new(),
+                outcome: roll(&expr, |_| 3),
+                expr,
+                visibility: Visibility::Public,
+                physical: false,
+                targets: Vec::new(),
+                bicorne: Some(Box::new(BicorneRoll {
+                    character: None,
+                    score: 5,
+                    difficulty: Some(14),
+                    dice: Vec::new(),
+                    wound_face: None,
+                    steps: Vec::new(),
+                    assumed: false,
+                    attack: Some(AttackInfo {
+                        encounter: beholder_core::EncounterId(Uuid::from_bytes([1; 16])),
+                        target: beholder_core::CombatantId(Uuid::from_bytes([2; 16])),
+                        weapon: [1, 2, 3],
+                        hidden,
+                    }),
+                })),
+            }
+        };
+        // (NPC target, combat visibility, [DM, P1, P2] see the difficulty)
+        let rows = [
+            (true, CombatVisibility::Vague, [true, false, false]),
+            (true, CombatVisibility::Hidden, [true, false, false]),
+            (true, CombatVisibility::Exact, [true, true, true]),
+            (false, CombatVisibility::Vague, [true, true, true]),
+        ];
+        for (hidden, combat_visibility, want) in rows {
+            let settings = CampaignSettings {
+                combat_visibility,
+                ..CampaignSettings::default()
+            };
+            let r = record(hidden);
+            for (who, sees) in [DM, P1, P2].into_iter().zip(want) {
+                let shown = roll_for(v(who), &settings, &r).bicorne.unwrap().difficulty;
+                assert_eq!(
+                    shown.is_some(),
+                    sees,
+                    "{who} {combat_visibility:?} {hidden}"
+                );
+            }
+        }
+    }
+
+    #[test]
     fn bicorne_adjust_matrix() {
         use beholder_core::bicorne::{BicorneDie, BicorneRoll};
         use beholder_core::dice::{Expr, roll};
@@ -1452,6 +1545,7 @@ mod tests {
                         wound_face: None,
                         steps: Vec::new(),
                         assumed: false,
+                        attack: None,
                     })
                 }),
             }

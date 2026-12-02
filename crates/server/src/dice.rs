@@ -1,10 +1,11 @@
-use beholder_core::bicorne::{Adjust, BicorneDie, BicorneRoll, Cost, MAX_DICE};
+use beholder_core::bicorne::{Adjust, Attack, AttackInfo, BicorneDie, BicorneRoll, Cost, MAX_DICE};
+use beholder_core::combat::Source;
 use beholder_core::compendium::GameSystem;
 use beholder_core::dice::{
     DiceError, DiceOp, Expr, LOG_SIZE, Outcome, RollRecord, Visibility, roll,
 };
 use beholder_core::{
-    CampaignEvent, CampaignId, CharacterId, CommandId, Seq, UnixMillis, ValidationError,
+    CampaignEvent, CampaignId, CharacterId, CommandId, Role, Seq, UnixMillis, ValidationError,
 };
 use beholder_protocol::RejectReason;
 use rusqlite::{Connection, Transaction, params};
@@ -80,8 +81,10 @@ pub(crate) fn decide(
             character,
             physical,
             visibility,
+            attack,
         } => {
             let test = Test {
+                attack: *attack,
                 dice: *dice,
                 score: *score,
                 difficulty: *difficulty,
@@ -123,6 +126,7 @@ struct Test<'a> {
     character: Option<CharacterId>,
     physical: bool,
     visibility: Visibility,
+    attack: Option<Attack>,
 }
 
 const BROKEN_RULE: RejectReason = RejectReason::Invalid(ValidationError::Character);
@@ -158,6 +162,46 @@ fn bicorne_test(
         }
         None => (None, None),
     };
+    let mut difficulty = test.difficulty;
+    let attack = match test.attack {
+        None => None,
+        Some(a) => {
+            let dm = viewer.role == Role::Dm;
+            let encounters = crate::combat::campaign_encounters(tx, campaign_id)?;
+            let Some(target) = encounters
+                .iter()
+                .find(|e| e.id == a.encounter && (e.active || dm))
+                .and_then(|e| {
+                    e.combatants
+                        .iter()
+                        .find(|c| c.id == a.target && (!c.hidden || dm))
+                })
+            else {
+                return Ok(Err(RejectReason::NotFound));
+            };
+            let stats = match &target.source {
+                Source::Character(ch) => crate::characters::campaign_characters(tx, campaign_id)?
+                    .into_iter()
+                    .find(|c| c.id == *ch)
+                    .and_then(|c| c.bicorne)
+                    .map(|s| (s.attributes[0], s.attributes[1], false)),
+                _ => target
+                    .bicorne
+                    .as_ref()
+                    .map(|f| (f.reflexes, f.defense, true)),
+            };
+            let Some((reflexes, defense, hidden)) = stats else {
+                return Ok(Err(BROKEN_RULE));
+            };
+            difficulty = Some(a.difficulty(reflexes, defense));
+            Some(AttackInfo {
+                encounter: a.encounter,
+                target: a.target,
+                weapon: a.weapon,
+                hidden,
+            })
+        }
+    };
     let mut dice = Vec::with_capacity(usize::from(test.dice));
     for _ in 0..test.dice {
         dice.push(BicorneDie {
@@ -179,15 +223,16 @@ fn bicorne_test(
         },
         visibility: test.visibility,
         physical: false,
-        targets: Vec::new(),
+        targets: attack.map(|a| a.target).into_iter().collect(),
         bicorne: Some(Box::new(BicorneRoll {
             character: test.character,
             score: test.score,
-            difficulty: test.difficulty,
+            difficulty,
             dice,
             wound_face,
             steps: Vec::new(),
             assumed: false,
+            attack,
         })),
     };
     record.sync_bicorne();

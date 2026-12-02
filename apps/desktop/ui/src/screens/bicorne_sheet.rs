@@ -7,6 +7,7 @@ use leptos::prelude::*;
 
 use crate::app::use_app;
 use crate::i18n::use_i18n;
+use crate::screens::bicorne_combat::AttackForm;
 use crate::screens::bicorne_roll::{BicorneRollCard, TestOptions, TestOptionsBar, send_dice};
 use crate::screens::sheet::{on_num, send};
 
@@ -70,6 +71,8 @@ pub fn BicorneSheetView(
         change(CharacterChange::Bicorne(Box::new(s)));
     };
     let s = sheet.get_value();
+    let combat_score = s.skills[0];
+    let out = s.out;
     let test = move |score: u8, key: &'static str| {
         let op = options.op(i16::from(score), i18n.t(key), Some(id));
         send_dice(campaign, op, Some(last));
@@ -360,6 +363,11 @@ pub fn BicorneSheetView(
                 <TestOptionsBar options=options/>
                 {move || latest.get().map(|r| view! { <BicorneRollCard campaign=campaign roll=r/> })}
             </fieldset>
+            <details class="sheet-section">
+                <summary>{move || i18n.t("bic-attack")}</summary>
+                <AttackForm campaign=campaign character=Some(id) attacker=None
+                    score=combat_score options=options last=Some(last)/>
+            </details>
             <fieldset class="sheet-section">
                 <legend>{move || i18n.t("bic-skills")}</legend>
                 <div class="abilities">{skills}</div>
@@ -375,6 +383,14 @@ pub fn BicorneSheetView(
             <fieldset class="sheet-section">
                 <legend>{move || i18n.t("bic-wounds")}</legend>
                 <p class="muted small">{move || i18n.t("bic-wounds-hint")}</p>
+                {out.then(|| view! {
+                    <div class="toolbar">
+                        <strong>{move || i18n.t("bic-out")}</strong>
+                        <button type="button" on:click=move |_| save(&|s| s.out = false)>
+                            {move || i18n.t("bic-back-in")}
+                        </button>
+                    </div>
+                })}
                 <div class="slots">{wound_rows}</div>
                 <div class="toolbar">
                     <button type="button" on:click=move |_| configuring.update(|c| *c = !*c)>

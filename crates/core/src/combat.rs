@@ -1,5 +1,6 @@
 use serde::{Deserialize, Serialize};
 
+use crate::bicorne::{Foe, absorb, capacity};
 use crate::campaign::CampaignEvent;
 use crate::character::HitPoints;
 use crate::ids::{CharacterId, CombatantId, EncounterId, ShapeId, UserId};
@@ -56,6 +57,7 @@ pub struct Combatant {
     pub health: Option<Health>,
     pub speed: Option<u16>,
     pub used: TurnUse,
+    pub bicorne: Option<Box<Foe>>,
 }
 
 // Only append variants: these enums are postcard-encoded on the wire and in storage.
@@ -229,6 +231,13 @@ pub enum EncounterOp {
         height: u16,
         shapes: Vec<Shape>,
     },
+    Wound {
+        id: EncounterId,
+        combatant: CombatantId,
+        damage: u8,
+        light: u8,
+        serious: u8,
+    },
 }
 
 pub fn health(hp: HitPoints) -> Health {
@@ -263,6 +272,31 @@ impl Combatant {
             && (0..=10_000).contains(&self.hp.temp)
             && self.used.moved <= 10_000
             && self.speed.is_none_or(|s| s <= 10_000)
+            && self.bicorne.as_ref().is_none_or(|f| f.is_valid())
+    }
+
+    pub fn sync_foe(&mut self) {
+        if matches!(self.source, Source::Character(_)) {
+            return;
+        }
+        if let Some(f) = &self.bicorne {
+            let (free, total) = capacity(&f.wounds);
+            let standing = i16::from(!f.out);
+            self.hp = HitPoints {
+                current: i16::try_from(free).unwrap_or(0) + standing,
+                max: i16::try_from(total).unwrap_or(0) + 1,
+                temp: 0,
+            };
+        }
+    }
+
+    pub fn wound(&mut self, damage: u8, light: u8, serious: u8) -> Result<(), ValidationError> {
+        let f = self.bicorne.as_mut().ok_or(ValidationError::Length)?;
+        if !absorb(&mut f.wounds, damage, light, serious).map_err(|_| ValidationError::Length)? {
+            f.out = true;
+        }
+        self.sync_foe();
+        Ok(())
     }
 }
 
@@ -392,8 +426,13 @@ impl Encounter {
     }
 
     pub fn order(&mut self) {
-        self.combatants
-            .sort_by_key(|c| (std::cmp::Reverse(c.initiative.unwrap_or(i16::MIN)), c.id));
+        self.combatants.sort_by_key(|c| {
+            (
+                std::cmp::Reverse(c.initiative.unwrap_or(i16::MIN)),
+                std::cmp::Reverse(c.bicorne.as_ref().map_or(0, |f| f.observation)),
+                c.id,
+            )
+        });
     }
 
     fn turn_index(&self) -> Option<usize> {
@@ -484,7 +523,8 @@ impl EncounterOp {
             | Self::MoveShape { id, .. }
             | Self::Settings { id, .. }
             | Self::UseTurn { id, .. }
-            | Self::Build { id, .. } => *id,
+            | Self::Build { id, .. }
+            | Self::Wound { id, .. } => *id,
         }
     }
 
@@ -577,6 +617,7 @@ impl EncounterOp {
             Self::PutCombatant { combatant, .. } => {
                 let mut c = combatant.clone();
                 c.health = None;
+                c.sync_foe();
                 match e.combatants.iter_mut().find(|x| x.id == c.id) {
                     Some(x) => *x = c,
                     None => e.combatants.push(c),
@@ -619,6 +660,19 @@ impl EncounterOp {
                     .find(|c| c.id == *combatant)
                     .ok_or(ValidationError::Length)?;
                 c.hp = c.hp.apply(*amount);
+            }
+            Self::Wound {
+                combatant,
+                damage,
+                light,
+                serious,
+                ..
+            } => {
+                e.combatants
+                    .iter_mut()
+                    .find(|c| c.id == *combatant)
+                    .ok_or(ValidationError::Length)?
+                    .wound(*damage, *light, *serious)?;
             }
             Self::UseTurn {
                 combatant, used, ..
@@ -703,6 +757,7 @@ mod tests {
             health: None,
             speed: Some(30),
             used: TurnUse::default(),
+            bicorne: None,
         }
     }
 

@@ -1329,6 +1329,247 @@ mod tests {
     }
 
     #[test]
+    fn bicorne_combat_wounds_sheets_and_foes() {
+        use beholder_core::bicorne::{Attack, Foe};
+        use beholder_core::character::{CharacterChange, CharacterOp};
+        use beholder_core::combat::{Combatant, EncounterOp, Source, TurnUse};
+        use beholder_core::dice::{DiceOp, Visibility};
+        let (mut c, dm, player) = setup();
+        let id = CampaignId(Uuid::now_v7());
+        run(
+            &mut c,
+            &dm,
+            CommandKind::CreateCampaign {
+                campaign_id: id,
+                title: CampaignTitle::new("Empire").unwrap(),
+                system: GameSystem::Bicorne,
+            },
+        );
+        let code: String = c
+            .query_row(
+                "SELECT invite_code FROM campaigns WHERE id = ?1",
+                [id.as_bytes()],
+                |r| r.get(0),
+            )
+            .unwrap();
+        run(
+            &mut c,
+            &player,
+            CommandKind::JoinCampaign {
+                code: beholder_core::InviteCode::parse(&code).unwrap(),
+            },
+        );
+        let eva = beholder_core::CharacterId(Uuid::now_v7());
+        let ch = |op| CommandKind::Character {
+            campaign_id: id,
+            op,
+        };
+        run(
+            &mut c,
+            &player,
+            ch(CharacterOp::Create {
+                id: eva,
+                name: "Eva".into(),
+                rules: beholder_core::compendium::RulesVersion::R2024,
+            }),
+        );
+        let mut sheet = crate::characters::campaign_characters(&c, id).unwrap()[0]
+            .bicorne
+            .clone()
+            .unwrap();
+        sheet.attributes = [7, 9, 5];
+        sheet.skills[0] = 4;
+        run(
+            &mut c,
+            &player,
+            ch(CharacterOp::Change {
+                id: eva,
+                change: CharacterChange::Bicorne(sheet),
+            }),
+        );
+        let fight = beholder_core::EncounterId(Uuid::now_v7());
+        let enc = |op| CommandKind::Encounter {
+            campaign_id: id,
+            op,
+        };
+        let ok = |h: Handled| matches!(h.reply, Reply::Ack(Some(_)));
+        assert!(ok(run(
+            &mut c,
+            &dm,
+            enc(EncounterOp::Create {
+                id: fight,
+                name: "Ruelle".into()
+            })
+        )));
+        let blank = |n: u8, name: &str, source| Combatant {
+            id: beholder_core::CombatantId(Uuid::from_bytes([n; 16])),
+            name: name.into(),
+            source,
+            initiative: Some(10),
+            hp: beholder_core::character::HitPoints::default(),
+            ac: None,
+            conditions: Vec::new(),
+            concentration: false,
+            hidden: false,
+            health: None,
+            speed: None,
+            used: TurnUse::default(),
+            bicorne: None,
+        };
+        let thug = Combatant {
+            bicorne: Some(Box::new(Foe {
+                combat: 5,
+                reflexes: 6,
+                defense: 8,
+                observation: 2,
+                wounds: Foe::track(2, 1, 0),
+                out: false,
+            })),
+            ..blank(1, "Thug", Source::Custom)
+        };
+        let hero = Combatant {
+            bicorne: Some(Box::new(Foe {
+                combat: 4,
+                reflexes: 7,
+                defense: 9,
+                observation: 5,
+                wounds: Vec::new(),
+                out: false,
+            })),
+            ..blank(2, "Eva", Source::Character(eva))
+        };
+        for combatant in [thug.clone(), hero.clone()] {
+            assert!(ok(run(
+                &mut c,
+                &dm,
+                enc(EncounterOp::PutCombatant {
+                    id: fight,
+                    combatant
+                })
+            )));
+        }
+        let stored = |c: &Connection| crate::combat::campaign_encounters(c, id).unwrap()[0].clone();
+        assert_eq!(
+            stored(&c).combatants[0].id,
+            hero.id,
+            "equal initiative: the higher Observation acts first"
+        );
+        assert_eq!(
+            stored(&c).combatants[1].hp.max,
+            6,
+            "2 scratches + 3, plus standing"
+        );
+        run(
+            &mut c,
+            &dm,
+            enc(EncounterOp::Activate {
+                id: fight,
+                active: true,
+            }),
+        );
+        let attack = |target, reflexes| CommandKind::Dice {
+            campaign_id: id,
+            op: DiceOp::Bicorne {
+                dice: 3,
+                score: 4,
+                difficulty: Some(1),
+                context: "Combat".into(),
+                character: Some(eva),
+                physical: true,
+                visibility: Visibility::Public,
+                attack: Some(Attack {
+                    encounter: fight,
+                    target,
+                    reflexes,
+                    steps: 1,
+                    weapon: [6, 7, 9],
+                }),
+            },
+        };
+        assert!(ok(run(&mut c, &player, attack(thug.id, false))));
+        let rolls = crate::dice::campaign_rolls(&c, id).unwrap();
+        let b = rolls[0].bicorne.as_ref().unwrap();
+        assert_eq!(
+            b.difficulty,
+            Some(11),
+            "the thug's Défense 8, +3 for one step"
+        );
+        assert_eq!(rolls[0].targets, [thug.id]);
+        assert!(b.attack.unwrap().hidden);
+        assert!(ok(run(&mut c, &dm, attack(hero.id, true))));
+        let last = crate::dice::campaign_rolls(&c, id).unwrap().pop().unwrap();
+        assert_eq!(
+            last.bicorne.unwrap().difficulty,
+            Some(10),
+            "Eva's Réflexes 7, +3"
+        );
+        assert_eq!(
+            run(
+                &mut c,
+                &player,
+                enc(EncounterOp::Wound {
+                    id: fight,
+                    combatant: thug.id,
+                    damage: 3,
+                    light: 0,
+                    serious: 0,
+                })
+            )
+            .reply,
+            Reply::Reject(RejectReason::Forbidden),
+            "the DM applies damage"
+        );
+        let wound = |combatant, damage, light| {
+            enc(EncounterOp::Wound {
+                id: fight,
+                combatant,
+                damage,
+                light,
+                serious: 0,
+            })
+        };
+        assert!(ok(run(&mut c, &dm, wound(thug.id, 4, 1))));
+        let t = stored(&c).combatants[1].clone();
+        assert_eq!(
+            (t.hp.current, t.hp.max),
+            (2, 6),
+            "one scratch left, still standing"
+        );
+        assert!(ok(run(&mut c, &dm, wound(hero.id, 4, 1))));
+        let eva_sheet = |c: &Connection| {
+            crate::characters::campaign_characters(c, id).unwrap()[0]
+                .bicorne
+                .clone()
+                .unwrap()
+        };
+        let checked = |s: &beholder_core::bicorne::BicorneSheet| {
+            s.wounds.iter().filter(|w| w.checked).count()
+        };
+        assert_eq!(
+            checked(&eva_sheet(&c)),
+            2,
+            "a light wound and a scratch on the sheet"
+        );
+        for _ in 0..3 {
+            run(&mut c, &dm, enc(EncounterOp::NextTurn { id: fight }));
+        }
+        assert_eq!(stored(&c).round, 2);
+        assert_eq!(
+            checked(&eva_sheet(&c)),
+            3,
+            "the end of round 1 scratches everyone"
+        );
+        let t = stored(&c).combatants[1].clone();
+        assert_eq!(t.hp.current, 1, "the thug's last scratch is gone");
+        assert!(ok(run(&mut c, &dm, wound(thug.id, 3, 0))));
+        let t = stored(&c).combatants[1].clone();
+        assert!(
+            t.bicorne.unwrap().out && t.hp.current == 0,
+            "no box left: out"
+        );
+    }
+
+    #[test]
     fn bicorne_tests_spend_filouterie_into_the_gm_pool() {
         use beholder_core::bicorne::{Adjust, Cause, Trait};
         use beholder_core::character::{CharacterChange, CharacterOp};
@@ -1404,6 +1645,7 @@ mod tests {
                 character: Some(eva),
                 physical,
                 visibility: Visibility::Public,
+                attack: None,
             })
         };
         let ok = |h: Handled| matches!(h.reply, Reply::Ack(Some(_)));
@@ -1496,6 +1738,7 @@ mod tests {
                         character: None,
                         physical: false,
                         visibility: Visibility::Public,
+                        attack: None,
                     },
                 }
             )
@@ -1731,6 +1974,7 @@ mod tests {
                     health: None,
                     speed: None,
                     used: beholder_core::combat::TurnUse::default(),
+                    bicorne: None,
                 },
             })
         )

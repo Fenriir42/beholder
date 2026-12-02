@@ -123,6 +123,7 @@ async fn encounters_are_filtered_and_tokens_move() {
         health: None,
         speed: None,
         used: beholder_core::combat::TurnUse::default(),
+        bicorne: None,
     };
     let bran_id = campaign_of(&dm)
         .unwrap()

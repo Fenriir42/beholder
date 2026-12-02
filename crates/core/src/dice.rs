@@ -3,7 +3,7 @@ use core::fmt;
 use serde::{Deserialize, Serialize};
 
 use crate::actions::Roll;
-use crate::bicorne::{Adjust, BicorneRoll, valid_test};
+use crate::bicorne::{Adjust, Attack, BicorneRoll, valid_test};
 use crate::ids::{CharacterId, CombatantId, CommandId, UnixMillis, UserId};
 
 pub const MAX_DICE: u8 = 100;
@@ -88,6 +88,7 @@ pub enum DiceOp {
         character: Option<CharacterId>,
         physical: bool,
         visibility: Visibility,
+        attack: Option<Attack>,
     },
     BicorneAdjust {
         roll: CommandId,
@@ -411,9 +412,13 @@ impl DiceOp {
                 score,
                 difficulty,
                 context,
+                attack,
                 ..
             } => {
-                return if valid_test(*dice, *score, *difficulty) && short(context) {
+                return if valid_test(*dice, *score, *difficulty)
+                    && short(context)
+                    && attack.as_ref().is_none_or(Attack::is_valid)
+                {
                     Ok(())
                 } else {
                     Err(DiceError::TooBig)

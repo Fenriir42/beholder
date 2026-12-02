@@ -1,10 +1,12 @@
 use std::collections::HashMap;
 
+use beholder_core::bicorne::absorb;
 use beholder_core::character::HitPoints;
 use beholder_core::combat::{
     Colour, Combatant, Condition, Encounter, EncounterOp, Health, Shape, ShapeKind, Source, TurnUse,
 };
-use beholder_core::{CampaignEvent, CampaignId, EncounterId, Role};
+use beholder_core::compendium::GameSystem;
+use beholder_core::{CampaignEvent, CampaignId, EncounterId, Role, ValidationError};
 use beholder_core::{CombatantId, ShapeId, UserId};
 use beholder_protocol::RejectReason;
 use rusqlite::{Connection, OptionalExtension, Transaction, params};
@@ -40,7 +42,83 @@ pub(crate) fn decide(
             return Ok(Err(RejectReason::Forbidden));
         }
     }
-    Ok(op.events(&encounters).map_err(RejectReason::Invalid))
+    if let EncounterOp::Wound {
+        id,
+        combatant,
+        damage,
+        light,
+        serious,
+    } = op
+        && let Some(Source::Character(ch)) = encounters
+            .iter()
+            .find(|e| e.id == *id)
+            .and_then(|e| e.combatants.iter().find(|c| c.id == *combatant))
+            .map(|c| c.source.clone())
+    {
+        let Some(mut c) = crate::characters::campaign_characters(tx, campaign_id)?
+            .into_iter()
+            .find(|c| c.id == ch)
+        else {
+            return Ok(Err(RejectReason::NotFound));
+        };
+        let Some(sheet) = c.bicorne.as_mut() else {
+            return Ok(Err(RejectReason::Invalid(ValidationError::Length)));
+        };
+        match absorb(&mut sheet.wounds, *damage, *light, *serious) {
+            Ok(standing) => sheet.out |= !standing,
+            Err(_) => return Ok(Err(RejectReason::Invalid(ValidationError::Length))),
+        }
+        return Ok(Ok(vec![CampaignEvent::CharacterSaved {
+            character: Box::new(c),
+        }]));
+    }
+    let mut events = match op.events(&encounters) {
+        Ok(e) => e,
+        Err(e) => return Ok(Err(RejectReason::Invalid(e))),
+    };
+    if let EncounterOp::NextTurn { id } = op
+        && crate::campaigns::campaign_system(tx, campaign_id)? == GameSystem::Bicorne
+    {
+        let before = encounters
+            .iter()
+            .find(|e| e.id == *id)
+            .map_or(0, |e| e.round);
+        let mut scratched = Vec::new();
+        for ev in &mut events {
+            if let CampaignEvent::EncounterSaved { encounter } = ev
+                && encounter.id == *id
+                && before >= 1
+                && encounter.round > before
+            {
+                for c in &mut encounter.combatants {
+                    match c.source {
+                        Source::Character(ch) => scratched.push(ch),
+                        _ => {
+                            if c.bicorne.as_ref().is_some_and(|f| !f.out) {
+                                c.wound(1, 0, 0).ok();
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        if !scratched.is_empty() {
+            for mut c in crate::characters::campaign_characters(tx, campaign_id)? {
+                if !scratched.contains(&c.id) {
+                    continue;
+                }
+                if let Some(sheet) = c.bicorne.as_mut()
+                    && !sheet.out
+                {
+                    sheet.out = !absorb(&mut sheet.wounds, 1, 0, 0).unwrap_or(false);
+                    events.push(CampaignEvent::CharacterSaved {
+                        character: Box::new(c),
+                    });
+                }
+            }
+        }
+    }
+    Ok(Ok(events))
 }
 
 #[derive(serde::Deserialize)]
@@ -106,18 +184,55 @@ impl From<LegacyCombatant> for Combatant {
             health: c.health,
             speed: None,
             used: TurnUse::default(),
+            bicorne: None,
         }
     }
 }
 
 #[derive(serde::Deserialize)]
-struct Legacy<S> {
+struct BeforeBicorne {
+    id: CombatantId,
+    name: String,
+    source: Source,
+    initiative: Option<i16>,
+    hp: HitPoints,
+    ac: Option<i16>,
+    conditions: Vec<Condition>,
+    concentration: bool,
+    hidden: bool,
+    health: Option<Health>,
+    speed: Option<u16>,
+    used: TurnUse,
+}
+
+impl From<BeforeBicorne> for Combatant {
+    fn from(c: BeforeBicorne) -> Self {
+        Self {
+            id: c.id,
+            name: c.name,
+            source: c.source,
+            initiative: c.initiative,
+            hp: c.hp,
+            ac: c.ac,
+            conditions: c.conditions,
+            concentration: c.concentration,
+            hidden: c.hidden,
+            health: c.health,
+            speed: c.speed,
+            used: c.used,
+            bicorne: None,
+        }
+    }
+}
+
+#[derive(serde::Deserialize)]
+struct Legacy<S, C> {
     id: EncounterId,
     name: String,
     active: bool,
     round: u16,
     turn: Option<CombatantId>,
-    combatants: Vec<LegacyCombatant>,
+    combatants: Vec<C>,
     width: u16,
     height: u16,
     shapes: Vec<S>,
@@ -125,8 +240,8 @@ struct Legacy<S> {
     live_drag: bool,
 }
 
-impl<S: Into<Shape>> From<Legacy<S>> for Encounter {
-    fn from(l: Legacy<S>) -> Self {
+impl<S: Into<Shape>, C: Into<Combatant>> From<Legacy<S, C>> for Encounter {
+    fn from(l: Legacy<S, C>) -> Self {
         Self {
             id: l.id,
             name: l.name,
@@ -143,15 +258,23 @@ impl<S: Into<Shape>> From<Legacy<S>> for Encounter {
     }
 }
 
-// Encounters stored by older servers: protocol 8 (no shape notes) and 9 (no turn use or speed).
+fn exact<T: serde::de::DeserializeOwned>(body: &[u8]) -> Option<T> {
+    let (v, rest) = postcard::take_from_bytes::<T>(body).ok()?;
+    rest.is_empty().then_some(v)
+}
+
+// Encounters stored by older servers: protocol 8 (no shape notes), 9 (no turn use or speed) and 14 (no Bicorne stats).
 fn decode(body: &[u8]) -> Result<Encounter, DbError> {
-    if let Ok(e) = postcard::from_bytes::<Encounter>(body) {
+    if let Some(e) = exact::<Encounter>(body) {
         return Ok(e);
     }
-    if let Ok(e) = postcard::from_bytes::<Legacy<Shape>>(body) {
+    if let Some(e) = exact::<Legacy<Shape, BeforeBicorne>>(body) {
         return Ok(e.into());
     }
-    Ok(postcard::from_bytes::<Legacy<LegacyShape>>(body)?.into())
+    if let Some(e) = exact::<Legacy<Shape, LegacyCombatant>>(body) {
+        return Ok(e.into());
+    }
+    Ok(postcard::from_bytes::<Legacy<LegacyShape, LegacyCombatant>>(body)?.into())
 }
 
 fn load(conn: &Connection, id: EncounterId) -> Result<Option<Encounter>, DbError> {
@@ -283,6 +406,79 @@ pub fn touched_encounters<'a>(
 mod tests {
     use super::*;
     use uuid::Uuid;
+
+    #[test]
+    fn encounters_saved_before_bicorne_still_load() {
+        #[derive(serde::Serialize)]
+        struct Old {
+            id: CombatantId,
+            name: String,
+            source: Source,
+            initiative: Option<i16>,
+            hp: HitPoints,
+            ac: Option<i16>,
+            conditions: Vec<Condition>,
+            concentration: bool,
+            hidden: bool,
+            health: Option<Health>,
+            speed: Option<u16>,
+            used: TurnUse,
+        }
+        #[derive(serde::Serialize)]
+        struct OldEncounter {
+            id: EncounterId,
+            name: String,
+            active: bool,
+            round: u16,
+            turn: Option<CombatantId>,
+            combatants: Vec<Old>,
+            width: u16,
+            height: u16,
+            shapes: Vec<Shape>,
+            locked: bool,
+            live_drag: bool,
+        }
+        let old = OldEncounter {
+            id: EncounterId(Uuid::from_bytes([1; 16])),
+            name: "Bridge".into(),
+            active: true,
+            round: 2,
+            turn: None,
+            combatants: vec![Old {
+                id: CombatantId(Uuid::from_bytes([2; 16])),
+                name: "Goblin".into(),
+                source: Source::Custom,
+                initiative: Some(12),
+                hp: HitPoints {
+                    current: 5,
+                    max: 7,
+                    temp: 0,
+                },
+                ac: Some(15),
+                conditions: Vec::new(),
+                concentration: false,
+                hidden: false,
+                health: None,
+                speed: Some(30),
+                used: TurnUse {
+                    action: true,
+                    ..TurnUse::default()
+                },
+            }],
+            width: 20,
+            height: 15,
+            shapes: Vec::new(),
+            locked: false,
+            live_drag: true,
+        };
+        let e = decode(&postcard::to_stdvec(&old).unwrap()).unwrap();
+        let c = &e.combatants[0];
+        assert_eq!(
+            (c.speed, c.used.action, c.bicorne.is_none()),
+            (Some(30), true, true)
+        );
+        assert_eq!((e.round, e.live_drag), (2, true));
+    }
 
     #[test]
     fn encounters_saved_before_turn_use_still_load() {

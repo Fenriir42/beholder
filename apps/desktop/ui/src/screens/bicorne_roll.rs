@@ -7,6 +7,7 @@ use leptos::task::spawn_local;
 use crate::app::{error_key, use_app};
 use crate::i18n::{I18n, use_i18n};
 use crate::ipc;
+use crate::screens::bicorne_combat::WoundControls;
 
 #[derive(serde::Serialize)]
 struct RollArgs {
@@ -65,6 +66,7 @@ impl TestOptions {
             } else {
                 Visibility::Public
             },
+            attack: None,
         }
     }
 }
@@ -349,6 +351,25 @@ pub fn BicorneRollCard(campaign: CampaignId, roll: RollRecord) -> impl IntoView 
     let can_reroll_all = mine && sheet.with_value(|s| s.as_ref().is_some_and(|s| s.filouterie > 0));
     let can_assume =
         mine && verdict == Some(Verdict::Berezina) && !b.assumed && b.character.is_some();
+    let hit = b.attack.zip(b.damage()).map(|(a, damage)| {
+        let target = ctx.view.with_untracked(|v| {
+            v.campaigns
+                .iter()
+                .find(|c| c.campaign.id == campaign)
+                .and_then(|c| c.campaign.encounters.iter().find(|e| e.id == a.encounter))
+                .and_then(|e| e.combatants.iter().find(|c| c.id == a.target))
+                .map(|c| c.name.clone())
+                .unwrap_or_default()
+        });
+        view! {
+            <div class="toolbar">
+                <strong>{move || i18n.tr("bic-hit", &[("damage", damage.into()), ("target", target.clone().into())])}</strong>
+                {is_dm.then(|| view! {
+                    <WoundControls campaign=campaign encounter=a.encounter combatant=a.target preset=damage/>
+                })}
+            </div>
+        }
+    });
     view! {
         <div class="bicorne-roll">
             <div class="slot-row">
@@ -369,6 +390,7 @@ pub fn BicorneRollCard(campaign: CampaignId, roll: RollRecord) -> impl IntoView 
                     <button type="button" on:click=move |_| adjust(Adjust::Assume)>{move || i18n.t("bic-assume")}</button>
                 })}
             </div>
+            {hit}
             <ul class="plain-list">{steps}</ul>
         </div>
     }

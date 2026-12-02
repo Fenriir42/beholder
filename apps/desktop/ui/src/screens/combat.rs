@@ -17,6 +17,10 @@ use crate::app::{AppCtx, error_key, use_app};
 use crate::i18n::use_i18n;
 use crate::screens::acting::ActingPanel;
 use crate::screens::battle_map::{BattleMap, MapCtx};
+use crate::screens::bicorne_combat::{
+    AttackForm, QuickFoe, WoundCell, WoundControls, foe_from_sheet, is_bicorne,
+};
+use crate::screens::bicorne_roll::TestOptions;
 use crate::screens::dice_view::{RollToast, Roller};
 use crate::{icons, ipc};
 
@@ -164,6 +168,17 @@ impl Tracker {
         let ctx = use_app();
         let i18n = use_i18n();
         let t = *self;
+        let reflexes = match (&c.source, &c.bicorne) {
+            (Source::Character(ch), _) => ctx.view.with_untracked(|v| {
+                v.campaigns
+                    .iter()
+                    .find(|x| x.campaign.id == t.campaign)
+                    .and_then(|x| x.campaign.character(*ch))
+                    .and_then(|k| k.bicorne.as_ref().map(|b| b.attributes[0]))
+            }),
+            (_, Some(f)) => Some(f.reflexes),
+            _ => None,
+        };
         let character_bonus = match c.source {
             Source::Character(ch) => ctx.view.with_untracked(|v| {
                 v.campaigns
@@ -185,8 +200,20 @@ impl Tracker {
                 }
                 _ => 0,
             };
+            let expr = match reflexes {
+                Some(r) => Expr {
+                    terms: vec![beholder_core::dice::Term {
+                        negative: false,
+                        count: 2,
+                        sides: 6,
+                        keep: beholder_core::dice::Keep::All,
+                    }],
+                    modifier: i32::from(r),
+                },
+                None => Expr::d20(bonus),
+            };
             let op = DiceOp::Roll {
-                expr: Expr::d20(bonus),
+                expr,
                 context: i18n.tr("combat-initiative-of", &[("name", c.name.clone().into())]),
                 character: Some(c.name.clone()),
                 visibility,
@@ -775,8 +802,12 @@ fn CombatantRow(
         })
     };
 
+    let bicorne = is_bicorne(ctx, t.campaign);
     let hp = move || {
         let c = combatant.get()?;
+        if bicorne && (c.bicorne.is_some() || matches!(c.source, Source::Character(_))) {
+            return Some(view! { <WoundCell campaign=t.campaign combatant=c/> }.into_any());
+        }
         if let Some(h) = c.health {
             return Some(
                 view! { <span class="health">{move || i18n.t(health_key(h))}</span> }.into_any(),
@@ -828,13 +859,33 @@ fn CombatantRow(
             let flag = move |f: fn(&Combatant) -> bool| {
                 move || combatant.with(|c| c.as_ref().is_some_and(f))
             };
+            let foe_score = combatant.with_untracked(|c| {
+                c.as_ref()
+                    .filter(|c| !matches!(c.source, Source::Character(_)))
+                    .and_then(|c| c.bicorne.as_ref().map(|f| f.combat))
+            });
             view! {
-                <span class="hp-controls">
-                    <input type="number" class="hp-amount" min="0" bind:value=amount
-                        aria-label=move || i18n.t("combat-amount")/>
-                    <button type="button" on:click=move |_| hit(1)>{move || i18n.t("combat-damage")}</button>
-                    <button type="button" on:click=move |_| hit(-1)>{move || i18n.t("combat-heal")}</button>
-                </span>
+                {if bicorne {
+                    view! {
+                        <WoundControls campaign=t.campaign encounter=eid combatant=cid/>
+                        {foe_score.map(|score| view! {
+                            <details class="combatant-edit">
+                                <summary>{move || i18n.t("bic-attack")}</summary>
+                                <AttackForm campaign=t.campaign character=None attacker=Some(cid)
+                                    score=score options=TestOptions::new() last=None/>
+                            </details>
+                        })}
+                    }.into_any()
+                } else {
+                    view! {
+                        <span class="hp-controls">
+                            <input type="number" class="hp-amount" min="0" bind:value=amount
+                                aria-label=move || i18n.t("combat-amount")/>
+                            <button type="button" on:click=move |_| hit(1)>{move || i18n.t("combat-damage")}</button>
+                            <button type="button" on:click=move |_| hit(-1)>{move || i18n.t("combat-heal")}</button>
+                        </span>
+                    }.into_any()
+                }}
                 <details class="combatant-edit">
                     <summary>{icons::pencil()}{move || i18n.t("combat-edit")}</summary>
                     <form class="toolbar" on:submit=add_condition>
@@ -936,7 +987,9 @@ fn AddCombatants(t: Tracker, combatants: Memo<Vec<Combatant>>) -> impl IntoView 
             health: None,
             speed: None,
             used: beholder_core::combat::TurnUse::default(),
+            bicorne: None,
         };
+    let bicorne = is_bicorne(ctx, t.campaign);
 
     let add_party = move |_| {
         let present: Vec<_> = combatants.with_untracked(|l| {
@@ -959,9 +1012,22 @@ fn AddCombatants(t: Tracker, combatants: Memo<Vec<Combatant>>) -> impl IntoView 
                         .map(|k| {
                             let (name, ch, hp, ac, speed) =
                                 (k.name.clone(), k.id, k.hp, k.armor_class(), k.speed);
-                            Box::new(move |id| Combatant {
-                                speed: Some(speed),
-                                ..blank(id, name, Source::Character(ch), hp, Some(ac))
+                            let foe = k.bicorne.as_deref().map(foe_from_sheet);
+                            Box::new(move |id| match foe {
+                                Some(f) => Combatant {
+                                    bicorne: Some(Box::new(f)),
+                                    ..blank(
+                                        id,
+                                        name,
+                                        Source::Character(ch),
+                                        HitPoints::default(),
+                                        None,
+                                    )
+                                },
+                                None => Combatant {
+                                    speed: Some(speed),
+                                    ..blank(id, name, Source::Character(ch), hp, Some(ac))
+                                },
                             })
                                 as Box<dyn FnOnce(CombatantId) -> Combatant>
                         })
@@ -1084,13 +1150,21 @@ fn AddCombatants(t: Tracker, combatants: Memo<Vec<Combatant>>) -> impl IntoView 
             <div class="toolbar">
                 <button type="button" on:click=add_party>{icons::users()}{move || i18n.t("combat-add-party")}</button>
             </div>
-            <form class="toolbar" on:submit=search>
+            {bicorne.then(|| view! {
+                <QuickFoe on_add=Callback::new(move |(name, foe): (String, beholder_core::bicorne::Foe)| {
+                    add(vec![Box::new(move |id| Combatant {
+                        bicorne: Some(Box::new(foe)),
+                        ..blank(id, name, Source::Custom, HitPoints::default(), None)
+                    })]);
+                })/>
+            })}
+            <form class="toolbar" on:submit=search hidden=bicorne>
                 <input type="search" class="grow" bind:value=text
                     placeholder=move || i18n.t("combat-search-monsters") aria-label=move || i18n.t("combat-search-monsters")/>
                 <button type="submit">{move || i18n.t("combat-search")}</button>
             </form>
             <ul class="list plain">{results}</ul>
-            <form class="toolbar" on:submit=quick>
+            <form class="toolbar" on:submit=quick hidden=bicorne>
                 <input type="text" class="grow" required maxlength="80" bind:value=quick_name
                     placeholder=move || i18n.t("combat-quick-name") aria-label=move || i18n.t("combat-quick-name")/>
                 <input type="number" class="hp-amount" min="1" bind:value=quick_hp
