@@ -137,6 +137,7 @@ pub fn CharacterList(
     let campaign = c.campaign.id;
     let name = RwSignal::new(String::new());
     let rules = RwSignal::new(RulesVersion::R2024);
+    let dnd = c.campaign.system == beholder_core::compendium::GameSystem::Dnd5e;
     let create = move |ev: leptos::ev::SubmitEvent| {
         ev.prevent_default();
         let args = CreateArgs {
@@ -221,20 +222,22 @@ pub fn CharacterList(
                 <p class="muted">{move || i18n.t("characters-empty")}</p>
             })}
             {rows}
-            <form class="field-row" on:submit=create>
-                <input type="text" required maxlength="80" class="grow" bind:value=name
+            <form class="field-row create-row" on:submit=create>
+                <input type="text" required maxlength="80" bind:value=name
                     placeholder=move || i18n.t("sheet-new-name") aria-label=move || i18n.t("sheet-new-name")/>
-                <select aria-label=move || i18n.t("lib-rules") prop:value=move || format!("{:?}", rules.get())
-                    on:change=move |ev| {
-                        let v = event_target_value(&ev);
-                        if let Some(r) = RULES.into_iter().find(|r| format!("{r:?}") == v) {
-                            rules.set(r);
-                        }
-                    }>
-                    {RULES.into_iter().map(|r| view! {
-                        <option value=format!("{r:?}")>{move || rules_label(i18n, r)}</option>
-                    }).collect_view()}
-                </select>
+                {dnd.then(|| view! {
+                    <select aria-label=move || i18n.t("lib-rules") prop:value=move || format!("{:?}", rules.get())
+                        on:change=move |ev| {
+                            let v = event_target_value(&ev);
+                            if let Some(r) = RULES.into_iter().find(|r| format!("{r:?}") == v) {
+                                rules.set(r);
+                            }
+                        }>
+                        {RULES.into_iter().map(|r| view! {
+                            <option value=format!("{r:?}")>{move || rules_label(i18n, r)}</option>
+                        }).collect_view()}
+                    </select>
+                })}
                 <button type="submit" class="primary">{move || i18n.t("sheet-new")}</button>
                 <button type="button" on:click=import>{move || i18n.t("sheet-import")}</button>
             </form>
