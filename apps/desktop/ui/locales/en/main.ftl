@@ -830,3 +830,50 @@ game-system = Game system
 game-system-hint = Chosen once, when the campaign is created.
 system-dnd5e = D&D 5e (2024)
 system-bicorne = Bicorne (Empire)
+
+bic-skill = Skill
+bic-skills = Skills
+bic-skill-combat = Combat
+bic-skill-discretion = Discrétion
+bic-skill-erudition = Érudition
+bic-skill-expression = Expression
+bic-skill-gaillardise = Gaillardise
+bic-skill-observation = Observation
+bic-skill-rustique = Rustique
+bic-skill-savoir-faire = Savoir-faire
+bic-attributes = Attributes
+bic-attr-reflexes = Réflexes
+bic-attr-defense = Défense
+bic-attr-volonte = Volonté
+bic-specialisations = Specialisations
+bic-spec-placeholder = New specialisation
+bic-traits = Traits
+bic-traits-hint = A trait that applies lets you reroll one die; a negative trait lets the GM force a reroll and gives you 1 Filouterie.
+bic-trait-placeholder = New trait
+bic-trait-negative = Negative
+bic-add = Add
+bic-remove = Remove
+bic-filouterie = Filouterie
+bic-filouterie-value = { $current } / { $max }
+bic-filouterie-max = Maximum
+bic-filouterie-spend = Spend 1 Filouterie
+bic-filouterie-gain = Gain 1 Filouterie
+bic-wounds = Wounds
+bic-wounds-hint = A checked box with a die face adds a virtual die that only counts for doubles on physical tests; only the highest face counts.
+bic-wound-scratch = Scratches
+bic-wound-light = Light wounds
+bic-wound-serious = Serious wounds
+bic-wound-box = { $kind }{ $face ->
+    [0] {""}
+   *[other] , face { $face }
+}: { $checked ->
+    [true] checked
+   *[other] free
+}
+bic-wound-face = Die face
+bic-wound-add = Add a box
+bic-wound-configure = Set up the track
+bic-wound-done = Done
+bic-anomaly = Anomaly
+bic-anomaly-hidden = Your anomaly is still to be discovered.
+bic-anomaly-revealed = Revealed to the player

@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 
-use beholder_core::character::{Character, HitPoints};
+use beholder_core::character::{Character, CharacterChange, HitPoints};
 use beholder_core::combat::{Encounter, Shape, ShapeKind, Source, health};
 use beholder_core::dice::{RollRecord, Visibility};
 use beholder_core::explore::{Anchor, Cell, CellKind, ExploreMap, MapMeta, MapOp, NoteKind, Room};
@@ -49,6 +49,26 @@ pub fn can_manage_note(viewer: Viewer, note: &Note) -> bool {
 
 pub fn can_edit_character(viewer: Viewer, character: &Character) -> bool {
     character.owner == viewer.user || viewer.role == Role::Dm
+}
+
+pub fn can_change_character(
+    viewer: Viewer,
+    character: &Character,
+    change: &CharacterChange,
+) -> bool {
+    can_edit_character(viewer, character)
+        && (viewer.role == Role::Dm || !matches!(change, CharacterChange::Anomaly(_)))
+}
+
+pub fn character_for(viewer: Viewer, character: &Character) -> Character {
+    let mut c = character.clone();
+    if viewer.role != Role::Dm
+        && let Some(b) = &mut c.bicorne
+        && !b.anomaly.revealed
+    {
+        b.anomaly.text.clear();
+    }
+    c
 }
 
 pub fn can_see_roll(viewer: Viewer, roll: &RollRecord) -> bool {
@@ -431,7 +451,9 @@ pub fn event_for(
         }
         CampaignEvent::CharacterSaved { character } => {
             if can_edit_character(viewer, character) {
-                Some(event.clone())
+                Some(CampaignEvent::CharacterSaved {
+                    character: Box::new(character_for(viewer, character)),
+                })
             } else {
                 Some(CampaignEvent::PartyMemberSaved {
                     summary: character.summary(),
@@ -488,7 +510,7 @@ pub fn campaign_for(viewer: Viewer, campaign: &Campaign) -> Campaign {
             .characters
             .iter()
             .filter(|c| can_edit_character(viewer, c))
-            .cloned()
+            .map(|c| character_for(viewer, c))
             .collect(),
         party: campaign
             .characters
@@ -1416,6 +1438,62 @@ mod tests {
                 other => panic!("unexpected {other:?}"),
             }
         }
+    }
+
+    #[test]
+    fn bicorne_anomaly_matrix() {
+        use beholder_core::bicorne::{Anomaly, BicorneSheet};
+        let mut ch = Character::new(
+            beholder_core::CharacterId(Uuid::from_bytes([9; 16])),
+            uid(P1),
+            "Eva".into(),
+            beholder_core::compendium::RulesVersion::R2024,
+        );
+        ch.bicorne = Some(Box::new(BicorneSheet {
+            anomaly: Anomaly {
+                text: "born in the red mist".into(),
+                revealed: false,
+            },
+            ..BicorneSheet::default()
+        }));
+        let mut campaign = Campaign::new(
+            beholder_core::CampaignId(Uuid::from_bytes([5; 16])),
+            CampaignTitle::new("Test").unwrap(),
+            member(DM, Role::Dm),
+        );
+        campaign.characters.push(ch.clone());
+        let anomaly_of = |c: &Character| c.bicorne.as_ref().unwrap().anomaly.text.clone();
+        let mark = CharacterChange::Anomaly(Anomaly::default());
+        let sheet = CharacterChange::Bicorne(Box::default());
+        // (viewer, sets the anomaly, edits the sheet, reads the hidden anomaly)
+        for (who, marks, edits, reads) in [
+            (DM, true, true, true),
+            (P1, false, true, false),
+            (P2, false, false, false),
+        ] {
+            assert_eq!(can_change_character(v(who), &ch, &mark), marks, "{who}");
+            assert_eq!(can_change_character(v(who), &ch, &sheet), edits, "{who}");
+            let seen: Vec<String> = campaign_for(v(who), &campaign)
+                .characters
+                .iter()
+                .map(anomaly_of)
+                .collect();
+            let saved = CampaignEvent::CharacterSaved {
+                character: Box::new(ch.clone()),
+            };
+            let sent = match event_for(v(who), &scope(&no_notes(), false), &saved) {
+                Some(CampaignEvent::CharacterSaved { character }) => Some(anomaly_of(&character)),
+                _ => None,
+            };
+            let want = reads.then(|| "born in the red mist".to_owned());
+            assert_eq!(seen.into_iter().find(|t| !t.is_empty()), want, "{who}");
+            assert_eq!(sent.filter(|t| !t.is_empty()), want, "{who}");
+        }
+        ch.bicorne.as_mut().unwrap().anomaly.revealed = true;
+        assert_eq!(
+            anomaly_of(&character_for(v(P1), &ch)),
+            "born in the red mist"
+        );
     }
 
     #[test]

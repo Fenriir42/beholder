@@ -830,3 +830,50 @@ game-system = Système de jeu
 game-system-hint = Choisi une fois pour toutes à la création de la campagne.
 system-dnd5e = D&D 5e (2024)
 system-bicorne = Bicorne (Empire)
+
+bic-skill = Compétence
+bic-skills = Compétences
+bic-skill-combat = Combat
+bic-skill-discretion = Discrétion
+bic-skill-erudition = Érudition
+bic-skill-expression = Expression
+bic-skill-gaillardise = Gaillardise
+bic-skill-observation = Observation
+bic-skill-rustique = Rustique
+bic-skill-savoir-faire = Savoir-faire
+bic-attributes = Attributs
+bic-attr-reflexes = Réflexes
+bic-attr-defense = Défense
+bic-attr-volonte = Volonté
+bic-specialisations = Spécialisations
+bic-spec-placeholder = Nouvelle spécialisation
+bic-traits = Traits
+bic-traits-hint = Un trait qui s'applique permet de relancer un dé ; un trait négatif permet au meneur de forcer une relance et vous rapporte 1 point de Filouterie.
+bic-trait-placeholder = Nouveau trait
+bic-trait-negative = Négatif
+bic-add = Ajouter
+bic-remove = Retirer
+bic-filouterie = Filouterie
+bic-filouterie-value = { $current } / { $max }
+bic-filouterie-max = Maximum
+bic-filouterie-spend = Dépenser 1 point de Filouterie
+bic-filouterie-gain = Gagner 1 point de Filouterie
+bic-wounds = Blessures
+bic-wounds-hint = Une case cochée portant une face de dé ajoute un dé virtuel qui ne compte que pour les doubles lors des tests physiques ; seule la plus haute face compte.
+bic-wound-scratch = Éraflures
+bic-wound-light = Blessures légères
+bic-wound-serious = Blessures graves
+bic-wound-box = { $kind }{ $face ->
+    [0] {""}
+   *[other] , face { $face }
+} : { $checked ->
+    [true] cochée
+   *[other] libre
+}
+bic-wound-face = Face du dé
+bic-wound-add = Ajouter une case
+bic-wound-configure = Configurer la piste
+bic-wound-done = Terminé
+bic-anomaly = Anomalie
+bic-anomaly-hidden = Votre anomalie reste à découvrir.
+bic-anomaly-revealed = Révélée au joueur

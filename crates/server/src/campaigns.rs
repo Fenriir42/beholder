@@ -774,6 +774,14 @@ fn visibility_to_int(v: CombatVisibility) -> i64 {
     }
 }
 
+pub(crate) fn campaign_system(conn: &Connection, id: CampaignId) -> Result<GameSystem, DbError> {
+    int_to_system(conn.query_row(
+        "SELECT system FROM campaigns WHERE id = ?1",
+        [id.as_bytes()],
+        |r| r.get(0),
+    )?)
+}
+
 fn system_to_int(s: GameSystem) -> i64 {
     match s {
         GameSystem::Dnd5e => 0,
@@ -1322,6 +1330,24 @@ mod tests {
             stored.sources,
             [beholder_core::compendium::LIBRARY],
             "no D&D books in a Bicorne campaign"
+        );
+        let eva = beholder_core::CharacterId(Uuid::now_v7());
+        run(
+            &mut c,
+            &dm,
+            CommandKind::Character {
+                campaign_id: id,
+                op: beholder_core::character::CharacterOp::Create {
+                    id: eva,
+                    name: "Eva".into(),
+                    rules: beholder_core::compendium::RulesVersion::R2024,
+                },
+            },
+        );
+        let made = crate::characters::campaign_characters(&c, id).unwrap();
+        assert!(
+            made[0].bicorne.is_some(),
+            "Bicorne characters get a Bicorne sheet"
         );
         let dnd = create(&mut c, &dm);
         let (_, stored) = load_campaign(&c, dnd).unwrap().unwrap();

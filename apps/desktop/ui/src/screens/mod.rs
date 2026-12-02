@@ -1,6 +1,7 @@
 mod acting;
 mod auth;
 mod battle_map;
+mod bicorne_sheet;
 mod bulk;
 mod campaign;
 mod combat;

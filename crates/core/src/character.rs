@@ -1,7 +1,8 @@
 use serde::{Deserialize, Serialize};
 
+use crate::bicorne::{Anomaly, BicorneSheet};
 use crate::campaign::CampaignEvent;
-use crate::compendium::RulesVersion;
+use crate::compendium::{GameSystem, RulesVersion};
 use crate::ids::{CharacterId, UserId};
 use crate::note::MAX_BODY_BYTES;
 use crate::rules::{
@@ -130,6 +131,9 @@ pub struct Character {
     pub active: bool,
     #[serde(default)]
     pub concentration: Option<String>,
+    // Must stay the last field: characters stored before it decode with a trailing None appended.
+    #[serde(default)]
+    pub bicorne: Option<Box<BicorneSheet>>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -195,6 +199,8 @@ pub enum CharacterChange {
     },
     Concentration(Option<String>),
     LevelUp(Box<LevelUp>),
+    Bicorne(Box<BicorneSheet>),
+    Anomaly(Anomaly),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -245,6 +251,7 @@ impl CharacterOp {
     pub fn events(
         &self,
         actor: UserId,
+        system: GameSystem,
         characters: &[Character],
     ) -> Result<Vec<CampaignEvent>, ValidationError> {
         let saved = |c: Character| CampaignEvent::CharacterSaved {
@@ -254,6 +261,9 @@ impl CharacterOp {
         match (self, current) {
             (Self::Create { id, name, rules }, None) => {
                 let mut c = Character::new(*id, actor, name.trim().to_owned(), *rules);
+                if system == GameSystem::Bicorne {
+                    c.bicorne = Some(Box::default());
+                }
                 c.active = !characters.iter().any(|o| o.owner == actor && o.active);
                 c.validate()?;
                 Ok(vec![saved(c)])
@@ -324,6 +334,7 @@ impl Character {
             notes: String::new(),
             active: false,
             concentration: None,
+            bicorne: None,
         }
     }
 
@@ -414,6 +425,17 @@ impl Character {
             }
             CharacterChange::Concentration(c) => self.concentration = c,
             CharacterChange::LevelUp(up) => self.level_up(*up),
+            CharacterChange::Bicorne(mut sheet) => {
+                if let Some(current) = &self.bicorne {
+                    sheet.anomaly = current.anomaly.clone();
+                    self.bicorne = Some(sheet);
+                }
+            }
+            CharacterChange::Anomaly(a) => {
+                if let Some(b) = &mut self.bicorne {
+                    b.anomaly = a;
+                }
+            }
         }
     }
 
@@ -521,7 +543,8 @@ impl Character {
                 .iter()
                 .all(|i| link_ok(&i.item) && text_ok(&i.note))
             && self.notes.len() <= MAX_BODY_BYTES
-            && self.concentration.as_deref().is_none_or(text_ok);
+            && self.concentration.as_deref().is_none_or(text_ok)
+            && self.bicorne.as_ref().is_none_or(|b| b.is_valid());
         if ok {
             Ok(())
         } else {
@@ -564,6 +587,7 @@ impl Character {
                 .into_iter()
                 .map(|s| CharacterChange::Skill(s, self.skills[s.index()])),
         );
+        out.extend(self.bicorne.clone().map(CharacterChange::Bicorne));
         out
     }
 
@@ -781,7 +805,7 @@ mod tests {
             name: " Ilsa ".into(),
             rules: RulesVersion::R2024,
         };
-        let a = one_saved(first.events(me, &[]).unwrap());
+        let a = one_saved(first.events(me, GameSystem::Dnd5e, &[]).unwrap());
         assert!(a.active && a.name == "Ilsa" && a.owner == me);
         let second = CharacterOp::Create {
             id: CharacterId::from_bytes([3; 16]),
@@ -789,11 +813,11 @@ mod tests {
             rules: RulesVersion::R2014,
         };
         let party = vec![a.clone()];
-        let b = one_saved(second.events(me, &party).unwrap());
+        let b = one_saved(second.events(me, GameSystem::Dnd5e, &party).unwrap());
         assert!(!b.active, "only the first character starts active");
         let party = vec![a.clone(), b.clone()];
         let switched = CharacterOp::SetActive { id: b.id }
-            .events(me, &party)
+            .events(me, GameSystem::Dnd5e, &party)
             .unwrap();
         assert_eq!(switched.len(), 2, "the old one turns off, the new one on");
         let hurt = CharacterOp::Change {
@@ -804,22 +828,68 @@ mod tests {
                 temp: 0,
             }),
         };
-        let c = one_saved(hurt.events(me, &party).unwrap());
+        let c = one_saved(hurt.events(me, GameSystem::Dnd5e, &party).unwrap());
         assert_eq!(c.hp.current, 3);
         assert_eq!(c.summary().hp.max, 12);
         let bad = CharacterOp::Change {
             id: a.id,
             change: CharacterChange::Abilities([0; 6]),
         };
-        assert!(bad.events(me, &party).is_err());
-        assert!(first.events(me, &party).is_err(), "the id is taken");
+        assert!(bad.events(me, GameSystem::Dnd5e, &party).is_err());
+        assert!(
+            first.events(me, GameSystem::Dnd5e, &party).is_err(),
+            "the id is taken"
+        );
         assert!(
             CharacterOp::Delete {
                 id: CharacterId::from_bytes([9; 16])
             }
-            .events(me, &party)
+            .events(me, GameSystem::Dnd5e, &party)
             .is_err()
         );
+    }
+
+    #[test]
+    fn bicorne_characters_keep_their_anomaly_on_sheet_edits() {
+        let me = UserId::from_bytes([2; 16]);
+        let id = CharacterId::from_bytes([1; 16]);
+        let create = CharacterOp::Create {
+            id,
+            name: "Eva".into(),
+            rules: RulesVersion::R2024,
+        };
+        assert!(
+            one_saved(create.events(me, GameSystem::Dnd5e, &[]).unwrap())
+                .bicorne
+                .is_none()
+        );
+        let eva = one_saved(create.events(me, GameSystem::Bicorne, &[]).unwrap());
+        let mut sheet = eva.bicorne.clone().unwrap();
+        let party = vec![eva];
+        let secret = Anomaly {
+            text: "Sees the red mist".into(),
+            revealed: false,
+        };
+        let marked = one_saved(
+            CharacterOp::Change {
+                id,
+                change: CharacterChange::Anomaly(secret.clone()),
+            }
+            .events(me, GameSystem::Bicorne, &party)
+            .unwrap(),
+        );
+        sheet.skills[0] = 4;
+        sheet.anomaly = Anomaly::default();
+        let edited = one_saved(
+            CharacterOp::Change {
+                id,
+                change: CharacterChange::Bicorne(sheet),
+            }
+            .events(me, GameSystem::Bicorne, &[marked])
+            .unwrap(),
+        );
+        let b = edited.bicorne.unwrap();
+        assert_eq!((b.skills[0], &b.anomaly), (4, &secret));
     }
 
     #[test]

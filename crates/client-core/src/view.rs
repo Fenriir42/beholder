@@ -152,7 +152,9 @@ pub fn compute(
                 ) else {
                     continue;
                 };
-                if let Ok(events) = op.events(me.id, &view.campaign.characters) {
+                if let Ok(events) =
+                    op.events(me.id, view.campaign.system, &view.campaign.characters)
+                {
                     for e in &events {
                         view.campaign.apply(e);
                     }

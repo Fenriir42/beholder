@@ -365,7 +365,33 @@ mod tests {
         });
         ch.active = true;
         ch.concentration = Some("Bless".into());
+        ch.bicorne = Some(Box::new(bicorne()));
         ch
+    }
+
+    fn bicorne() -> beholder_core::bicorne::BicorneSheet {
+        use beholder_core::bicorne::{Anomaly, BicorneSheet, BicorneSkill, Specialisation, Trait};
+        let mut b = BicorneSheet {
+            skills: [3, 1, 8, 2, 4, 5, 0, 2],
+            attributes: [6, 7, 5],
+            specialisations: vec![Specialisation {
+                skill: BicorneSkill::Erudition,
+                name: "Culture générale".into(),
+            }],
+            traits: vec![Trait {
+                name: "Logique".into(),
+                negative: false,
+            }],
+            filouterie: 2,
+            filouterie_max: 3,
+            anomaly: Anomaly {
+                text: "Brume rouge".into(),
+                revealed: false,
+            },
+            ..BicorneSheet::default()
+        };
+        b.wounds[7].checked = true;
+        b
     }
     fn lid(n: u8) -> LibraryId {
         LibraryId(Uuid::from_bytes([n; 16]))
@@ -554,7 +580,7 @@ mod tests {
             })
         }));
         let e = library_entry();
-        let bicorne = |facets| library::LibraryDraft {
+        let draft = |facets| library::LibraryDraft {
             id: e.id,
             name: e.name.clone(),
             facets,
@@ -563,11 +589,11 @@ mod tests {
             rules: e.rules,
         };
         let bicorne_drafts = vec![
-            bicorne(compendium::Facets::Rule {
+            draft(compendium::Facets::Rule {
                 system: compendium::GameSystem::Bicorne,
                 section: "Combat".into(),
             }),
-            bicorne(compendium::Facets::BicorneWeapon {
+            draft(compendium::Facets::BicorneWeapon {
                 odd: 8,
                 even: 9,
                 triumph: 10,
@@ -630,6 +656,14 @@ mod tests {
                         feat: None,
                     },
                 )),
+            },
+            beholder_core::character::CharacterOp::Change {
+                id: character().id,
+                change: beholder_core::character::CharacterChange::Bicorne(Box::new(bicorne())),
+            },
+            beholder_core::character::CharacterOp::Change {
+                id: character().id,
+                change: beholder_core::character::CharacterChange::Anomaly(bicorne().anomaly),
             },
             beholder_core::character::CharacterOp::SetActive { id: character().id },
             beholder_core::character::CharacterOp::Delete { id: character().id },

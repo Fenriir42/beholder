@@ -15,6 +15,7 @@ use leptos::task::spawn_local;
 
 use crate::app::use_app;
 use crate::i18n::{I18n, use_i18n};
+use crate::screens::bicorne_sheet::BicorneSheetView;
 use crate::screens::combat::{Economy, TargetPicker};
 use crate::screens::compendium::{kind_label, meta};
 use crate::screens::dice_view::{RollOptions, RollToast, Roller};
@@ -473,6 +474,7 @@ pub fn Sheet(id: CampaignId, selected: RwSignal<Option<CharacterId>>) -> impl In
                 .into_any();
         }
         match character.get() {
+        Some(ch) if ch.bicorne.is_some() => view! { <BicorneSheetView campaign=id ch=ch/> }.into_any(),
         Some(ch) if editing.get() => view! {
             <section class="home sheet">
                 <div class="toolbar">

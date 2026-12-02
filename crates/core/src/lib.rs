@@ -1,4 +1,5 @@
 pub mod actions;
+pub mod bicorne;
 pub mod campaign;
 pub mod character;
 pub mod combat;

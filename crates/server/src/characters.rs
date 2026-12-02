@@ -1,4 +1,5 @@
 use beholder_core::character::{Character, CharacterOp};
+use beholder_core::compendium::GameSystem;
 use beholder_core::{CampaignEvent, CampaignId, CharacterId};
 use beholder_protocol::RejectReason;
 use rusqlite::{Connection, OptionalExtension, Transaction, params};
@@ -19,9 +20,15 @@ pub(crate) fn decide(
                 return Ok(Err(RejectReason::IdConflict));
             }
         }
-        CharacterOp::Change { id, .. }
-        | CharacterOp::SetActive { id }
-        | CharacterOp::Delete { id } => {
+        CharacterOp::Change { id, change } => {
+            let Some(c) = characters.iter().find(|c| c.id == *id) else {
+                return Ok(Err(RejectReason::NotFound));
+            };
+            if !permissions::can_change_character(viewer, c, change) {
+                return Ok(Err(RejectReason::Forbidden));
+            }
+        }
+        CharacterOp::SetActive { id } | CharacterOp::Delete { id } => {
             let Some(c) = characters.iter().find(|c| c.id == *id) else {
                 return Ok(Err(RejectReason::NotFound));
             };
@@ -30,8 +37,9 @@ pub(crate) fn decide(
             }
         }
     }
+    let system: GameSystem = crate::campaigns::campaign_system(tx, campaign_id)?;
     Ok(op
-        .events(viewer.user, &characters)
+        .events(viewer.user, system, &characters)
         .map_err(RejectReason::Invalid))
 }
 
@@ -184,14 +192,20 @@ impl From<Legacy> for Character {
             notes: l.notes,
             active: l.active,
             concentration: None,
+            bicorne: None,
         }
     }
 }
 
+fn exact(body: &[u8]) -> Option<Character> {
+    let (c, rest) = postcard::take_from_bytes::<Character>(body).ok()?;
+    rest.is_empty().then_some(c)
+}
+
 fn decode(body: &[u8]) -> Result<Character, DbError> {
-    match postcard::from_bytes::<Character>(body) {
-        Ok(c) => Ok(c),
-        Err(_) => Ok(postcard::from_bytes::<Legacy>(body)?.into()),
+    match exact(body).or_else(|| exact(&[body, &[0]].concat())) {
+        Some(c) => Ok(c),
+        None => Ok(postcard::from_bytes::<Legacy>(body)?.into()),
     }
 }
 
@@ -211,6 +225,22 @@ pub fn campaign_characters(
 mod tests {
     use super::*;
     use beholder_core::character::{Link, Reset};
+
+    #[test]
+    fn characters_stored_before_bicorne_still_load() {
+        let mut c = Character::new(
+            CharacterId(uuid::Uuid::from_bytes([1; 16])),
+            beholder_core::UserId(uuid::Uuid::from_bytes([2; 16])),
+            "Ilsa".into(),
+            beholder_core::compendium::RulesVersion::R2024,
+        );
+        c.concentration = Some("Bless".into());
+        let mut body = postcard::to_stdvec(&c).unwrap();
+        assert_eq!(body.pop(), Some(0), "the sheet is the last field");
+        assert_eq!(decode(&body).unwrap(), c);
+        c.bicorne = Some(Box::default());
+        assert_eq!(decode(&postcard::to_stdvec(&c).unwrap()).unwrap(), c);
+    }
 
     #[test]
     fn characters_stored_before_version_6_still_load() {
