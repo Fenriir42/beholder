@@ -96,6 +96,7 @@ fn main() {
             commands::character_create,
             commands::character_export,
             commands::map_export,
+            commands::character_create_full,
             commands::character_import,
             commands::bulk_open,
             commands::bulk_values,

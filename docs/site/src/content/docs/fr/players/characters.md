@@ -11,6 +11,20 @@ Chaque joueur peut avoir plusieurs personnages dans une campagne, dont un seul *
 
 Sur l'accueil de la campagne, ouvrez l'onglet **Personnages**. Tapez un nom, choisissez la version des règles (2024 ou 2014) et cliquez sur **Nouveau personnage** : la fiche s'ouvre. Votre premier personnage est actif ; utilisez **Rendre actif** pour passer à un autre. **Fiche de personnage** dans la barre latérale de la campagne ouvre toujours votre personnage actif.
 
+### Création guidée
+
+**Création guidée** fait créer un personnage étape par étape, avec **Retour** et **Suivant** ou en cliquant sur une étape :
+
+1. **Nom** et version des règles.
+2. **Espèce**, **classe** et **historique**, choisis parmi les sources du compendium de la campagne. L'espèce donne la vitesse ; la classe donne le dé de vie, les jets de sauvegarde et l'incantation ; l'historique donne ses compétences et son don d'origine.
+3. **Caractéristiques** par tableau standard (choisissez quelle valeur va où), achat de points (27 points, de 8 à 15, avec les points restants affichés) ou valeurs lancées que vous saisissez (4d6, en retirant le plus petit). Puis le +2 et le +1 de l'historique, ou +1 à chacune de ses trois caractéristiques.
+4. **Compétences :** autant que la classe le permet, dans sa liste ; celles de l'historique sont déjà cochées.
+5. **Récapitulatif :** les caractéristiques, les points de vie au niveau 1 (dé de vie plus Constitution), la CA, la vitesse, les compétences et le don. **Créer le personnage** le crée d'un coup.
+
+L'équipement, les sorts et la sous-classe s'ajoutent ensuite depuis la fiche. Une classe ou un historique d'une autre source que le SRD peut ne pas tout remplir ; le récapitulatif montre ce qui est rempli avant la création.
+
+Dans une campagne Bicorne, la création guidée passe par le nom, les huit compétences, les attributs et la Filouterie, puis les spécialisations et les traits. Le kit de découverte d'*Empire* n'a pas de règles de création : les totaux ne sont donc pas vérifiés.
+
 ## Jouer avec la fiche
 
 La fiche s'ouvre en vue de jeu, organisée comme D&D Beyond :

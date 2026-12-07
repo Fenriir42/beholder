@@ -11,6 +11,20 @@ Each player can have several characters in a campaign, with one **active** at a 
 
 On the campaign home, open the **Characters** tab. Type a name, pick the rules version (2024 or 2014), and click **New character**: the sheet opens. Your first character is active; use **Set active** to switch to another one. **Character sheet** in the campaign sidebar always opens your active character.
 
+### Guided creation
+
+**Guided creation** walks through a new character step by step, with **Back** and **Next** or by clicking a step:
+
+1. **Name** and rules version.
+2. **Species**, **class** and **background**, picked from the campaign's compendium sources. The species gives the speed; the class gives the hit die, saving throws and spellcasting; the background gives its skills and its origin feat.
+3. **Ability scores** by standard array (choose which score goes where), point buy (27 points, 8 to 15, with the points left shown), or rolled values you type (4d6, drop the lowest). Then the background's +2 and +1, or +1 to each of its three abilities.
+4. **Skills:** as many as the class allows, from its list; the background's skills are already ticked.
+5. **Review:** the scores, HP at level 1 (hit die plus Constitution), AC, speed, skills and feat. **Create the character** makes it in one go.
+
+Equipment, spells and the subclass are added from the sheet afterwards. A class or background from another source than the SRD may not fill everything in; the review shows what's there before you create it.
+
+In a Bicorne campaign, the guided creation goes through the name, the eight skills, the attributes and Filouterie, then specialisations and traits. The *Empire* discovery kit has no creation rules, so it doesn't check totals.
+
 ## Playing with the sheet
 
 The sheet opens in a play view, laid out like D&D Beyond:

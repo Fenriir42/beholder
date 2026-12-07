@@ -8,6 +8,7 @@ mod bulk;
 mod campaign;
 mod combat;
 mod compendium;
+mod creator;
 mod dice_view;
 mod entry_editor;
 mod explore;

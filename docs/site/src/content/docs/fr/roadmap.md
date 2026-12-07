@@ -49,9 +49,12 @@ Beholder est construit par phases (voir `docs/SPEC.md`). Cette page est mise à 
 ### Phase 8 : systèmes de jeu : Bicorne (Empire)
 - Une campagne se crée pour D&D 5e ou pour Bicorne, le système d'*Empire*. Une campagne Bicorne n'utilise que la bibliothèque du serveur, dont les sections de règles et les armes Bicorne (dégâts sur un résultat impair, pair ou un Triomphe, portée, rechargement) n'apparaissent que dans les campagnes de leur système ; le contenu est saisi par le groupe, jamais fourni avec l'application. Les personnages Bicorne ont leur propre fiche : les huit compétences, les attributs, les spécialisations, les traits (y compris négatifs), la Filouterie, une piste de blessures configurée case par case avec ses faces de dé, et une anomalie que seul le MJ voit jusqu'à ce qu'il la révèle. Les tests sont lancés par le serveur depuis la fiche ou pour n'importe quel PNJ : de 2 à 6 dés, doubles soustraits, dé de blessure pour les tests physiques, puis relances des traits, pivots des spécialisations, Filouterie dépensée depuis la fiche vers la réserve du MJ, relances forcées et dépenses de la réserve par le MJ, et Bérézinas assumées, chaque étape étant consignée. Combat : initiative 2d6 + Réflexes avec départage par la meilleure Observation, attaques contre la Défense ou les Réflexes avec une difficulté fixée par le serveur, dégâts des armes selon un résultat impair, pair ou un Triomphe, dégâts encaissés par des éraflures ou des blessures légères et graves choisies (sur la fiche pour les personnages joueurs), une éraflure pour tous à la fin de chaque tour, et des PNJ rapides avec leur propre piste de blessures. Voir [Jouer à Bicorne](/docs/fr/players/bicorne/).
 
+### Phase 9 : création de personnage
+- Un assistant semi-automatique pour D&D 5e (espèce, classe, historique, tableau standard, achat de points ou valeurs lancées avec les bonus de l'historique, compétences de classe, points de vie au niveau 1) et une fiche Bicorne guidée. Voir [Personnages](/docs/fr/players/characters/#création-guidée).
+
 ## En cours
 
-- **Création de personnage :** un assistant semi-automatique pour D&D 5e et Bicorne qui guide chaque étape et remplit la fiche.
+Rien pour l'instant : la 1.0 est en préparation.
 
 ## Prévu
 

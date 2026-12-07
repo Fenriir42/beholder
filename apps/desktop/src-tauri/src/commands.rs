@@ -996,9 +996,25 @@ pub async fn character_import(
     if file.format != CHARACTER_FORMAT || file.version != 1 {
         return Err(IpcError::BadFile);
     }
-    let source = file.character;
+    submit_character(&shell, &campaign_id, &file.character).map(Some)
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub fn character_create_full(
+    shell: State<'_, Shell>,
+    campaign_id: String,
+    character: beholder_core::character::Character,
+) -> Result<String, IpcError> {
+    submit_character(&shell, &campaign_id, &character)
+}
+
+fn submit_character(
+    shell: &State<'_, Shell>,
+    campaign_id: &str,
+    source: &beholder_core::character::Character,
+) -> Result<String, IpcError> {
     source.validate().map_err(IpcError::Invalid)?;
-    let campaign = self::campaign_id(&campaign_id)?;
+    let campaign = self::campaign_id(campaign_id)?;
     let client = shell.session()?.client;
     let id = beholder_core::CharacterId(uuid::Uuid::now_v7());
     let submit = |op| {
@@ -1018,7 +1034,7 @@ pub async fn character_import(
     for change in source.to_changes() {
         submit(CharacterOp::Change { id, change })?;
     }
-    Ok(Some(id.to_string()))
+    Ok(id.to_string())
 }
 
 #[tauri::command(rename_all = "snake_case")]

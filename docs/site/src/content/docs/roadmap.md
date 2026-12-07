@@ -49,9 +49,12 @@ Beholder is built in phases (see `docs/SPEC.md`). This page is updated whenever 
 ### Phase 8: Game systems: Bicorne (Empire)
 - A campaign is created for D&D 5e or Bicorne, the system of *Empire*. A Bicorne campaign uses only the server library, whose rules sections and Bicorne weapons (damage on odd, even and Triomphe results, range, reload) only show in campaigns of their system; content is entered by the group, never bundled. Bicorne characters have their own sheet: the eight skills, attributes, specialisations, traits (including negative ones), Filouterie, a wound track set up box by box with its die faces, and an anomaly that only the DM sees until revealing it. Tests are rolled by the server from the sheet or for any NPC: 2 to 6 dice, doubles subtracted, the wound die on physical tests, then rerolls from traits, turns from specialisations, Filouterie spent from the sheet into the GM's pool, the GM's forced rerolls and pool spending, and assumed Bérézinas, each step logged. Combat: initiative 2d6 + Réflexes with ties to the better Observation, attacks against Défense or Réflexes with the difficulty set by the server, weapon damage by odd, even or Triomphe result, damage soaked by scratches or chosen light and serious wounds (on the sheet for player characters), a scratch for everyone at the end of each round, and quick NPCs with their own wound track. See [Playing Bicorne](/docs/players/bicorne/).
 
+### Phase 9: Character creator
+- A semi-automatic creator for D&D 5e (species, class, background, standard array, point buy or rolled scores with background bonuses, class skills, level-1 HP) and a guided Bicorne sheet. See [Characters](/docs/players/characters/#guided-creation).
+
 ## In progress
 
-- **Character creator:** a semi-automatic creator for D&D 5e and Bicorne that walks through each step and fills the sheet.
+Nothing right now: 1.0 is being prepared.
 
 ## Planned
 

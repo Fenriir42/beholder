@@ -137,7 +137,15 @@ pub fn CharacterList(
     let campaign = c.campaign.id;
     let name = RwSignal::new(String::new());
     let rules = RwSignal::new(RulesVersion::R2024);
-    let dnd = c.campaign.system == beholder_core::compendium::GameSystem::Dnd5e;
+    let system = c.campaign.system;
+    let dnd = system == beholder_core::compendium::GameSystem::Dnd5e;
+    let guided = RwSignal::new(false);
+    let guided_done = Callback::new(move |made: Option<CharacterId>| {
+        guided.set(false);
+        if let Some(id) = made {
+            open.run(id);
+        }
+    });
     let create = move |ev: leptos::ev::SubmitEvent| {
         ev.prevent_default();
         let args = CreateArgs {
@@ -217,7 +225,10 @@ pub fn CharacterList(
         })
         .collect_view();
     view! {
-        <div class="list">
+        {move || guided.get().then(|| view! {
+            <crate::screens::creator::CharacterCreator campaign=campaign system=system on_done=guided_done/>
+        })}
+        <div class="list" hidden=move || guided.get()>
             {c.campaign.characters.is_empty().then(|| view! {
                 <p class="muted">{move || i18n.t("characters-empty")}</p>
             })}
@@ -239,6 +250,7 @@ pub fn CharacterList(
                     </select>
                 })}
                 <button type="submit" class="primary">{move || i18n.t("sheet-new")}</button>
+                <button type="button" on:click=move |_| guided.set(true)>{move || i18n.t("create-guided")}</button>
                 <button type="button" on:click=import>{move || i18n.t("sheet-import")}</button>
             </form>
         </div>

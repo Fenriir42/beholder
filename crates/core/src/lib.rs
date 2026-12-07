@@ -4,6 +4,7 @@ pub mod campaign;
 pub mod character;
 pub mod combat;
 pub mod compendium;
+pub mod creation;
 pub mod dice;
 pub mod explore;
 pub mod explore_svg;
