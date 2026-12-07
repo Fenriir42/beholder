@@ -1,6 +1,6 @@
 ---
 title: Playing Bicorne (Empire)
-description: Run a campaign on the Bicorne system: library content, character sheets, tests with Filouterie, and combat with wound tracks.
+description: "Run a campaign on the Bicorne system: library content, character sheets, tests with Filouterie, and combat with wound tracks."
 sidebar:
   order: 11
 ---

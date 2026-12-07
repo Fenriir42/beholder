@@ -1,6 +1,6 @@
 ---
 title: Jouer à Bicorne (Empire)
-description: Menez une campagne sur le système Bicorne : contenu de la bibliothèque, fiches de personnage, tests avec la Filouterie, et combat avec les pistes de blessures.
+description: "Menez une campagne sur le système Bicorne : contenu de la bibliothèque, fiches de personnage, tests avec la Filouterie, et combat avec les pistes de blessures."
 sidebar:
   order: 11
 ---

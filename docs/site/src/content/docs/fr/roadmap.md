@@ -83,6 +83,9 @@ Rien pour l'instant : la 1.0 est en préparation.
 - Les fichiers `dnd-data` ne contiennent presque pas de règles de sous-classes : seules les 12 sous-classes des Free Basic Rules deviennent des entrées de sous-classe.
 - Masquer une entrée ne fonctionne que pour la bibliothèque du serveur, pas pour le SRD ni les livres Open5e.
 - Après la mise à jour du protocole 10, les jets stockés dans l'ancien format disparaissent une fois du journal des dés.
+- Bicorne : le +1 pour chaque attaque déjà tentée contre la même cible dans un tour, et les actions spéciales (viser, feinter, désarmer…), s'appliquent en changeant le score ou les paliers à la main.
+- La création guidée remplit la vitesse de l'espèce, les sauvegardes et compétences de la classe, et les compétences et le don de l'historique à partir d'un texte au format du SRD ; les entrées d'autres sources peuvent laisser cela à la fiche.
+- Les étages de carte exportés n'incluent pas les notes.
 
 ## Tailles
 
@@ -90,7 +93,7 @@ Mesurées sous Linux, compilations de production.
 
 | Élément | Taille |
 |---|---:|
-| Interface (WASM, après `wasm-opt -Oz`) | 1,86 Mo (710 Ko compressé) |
+| Interface (WASM, après `wasm-opt -Oz`) | 2,27 Mo (861 Ko compressé) |
 | Application de bureau (binaire Linux, mesuré à la phase 3) | 6,1 Mo |
 | Binaire du serveur | 10,2 Mo |
 | Téléchargement du SRD 5.2 | 200 Ko |
