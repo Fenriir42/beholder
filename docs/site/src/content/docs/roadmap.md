@@ -84,7 +84,7 @@ Nothing right now: 1.0 is being prepared.
 - Hiding single entries works for the server library only, not for the SRD or Open5e books.
 - After the protocol 10 update, rolls stored in the older format drop out of the dice log once.
 - Bicorne: the +1 for each earlier attack on the same target in a round, and special actions (aim, feint, disarm…), are applied by changing the score or the steps by hand.
-- Guided creation fills species speed, class saves and skills, and background skills and feat from SRD-style text; entries from other sources may leave those to the sheet.
+- Guided creation fills species speed, class saves and skills, and background skills and feat from SRD-style text; a species, class or background that also exists in the SRD uses the SRD copy, and entries found only in other sources may leave those to the sheet.
 - Exported map floors don't include notes.
 
 ## Sizes

@@ -12,6 +12,7 @@ The group asked for a semi-automatic character creator for both systems before 1
 - **Choices follow the picks:** species options come from the bundle's `**Options**` line, Human-style picks from the species text ("one skill of your choice", "Origin feat of your choice"), class level-1 choices from the level-1 feature entries (Fighting Style feats by category, "one of the following" options, weapon mastery counts from the class table or the feature text, Expertise counts from the text), spell counts and maximum spell level from the class table row of the starting level, and spells from the class list. Lists cap the number of picks.
 - **Higher starting levels** create level 1, then open the guided level-up once per extra level (`AppCtx.levels_to_go`); cancelling the wizard stops the chain. Spells are chosen in the creator for the starting level.
 - **Side panel:** clicking anything pickable shows its compendium entry next to the steps.
+- **SRD text first:** the library outranks the SRD when names collide, but imported libraries don't follow the SRD layout, so a species, class or background picked in the creator uses its SRD copy when one has the same name. Weapons for weapon mastery come from the SRD only, which also keeps the list under the search cap.
 - **Bicorne:** the available kit has no creation rules, so the Bicorne creator is a guided form for the same sheet that checks bounds, not totals.
 
 ## Alternatives

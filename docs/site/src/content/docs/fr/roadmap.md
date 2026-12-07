@@ -84,7 +84,7 @@ Rien pour l'instant : la 1.0 est en préparation.
 - Masquer une entrée ne fonctionne que pour la bibliothèque du serveur, pas pour le SRD ni les livres Open5e.
 - Après la mise à jour du protocole 10, les jets stockés dans l'ancien format disparaissent une fois du journal des dés.
 - Bicorne : le +1 pour chaque attaque déjà tentée contre la même cible dans un tour, et les actions spéciales (viser, feinter, désarmer…), s'appliquent en changeant le score ou les paliers à la main.
-- La création guidée remplit la vitesse de l'espèce, les sauvegardes et compétences de la classe, et les compétences et le don de l'historique à partir d'un texte au format du SRD ; les entrées d'autres sources peuvent laisser cela à la fiche.
+- La création guidée remplit la vitesse de l'espèce, les sauvegardes et compétences de la classe, et les compétences et le don de l'historique à partir d'un texte au format du SRD ; une espèce, une classe ou un historique qui existe aussi dans le SRD utilise la version du SRD, et les entrées présentes seulement dans d'autres sources peuvent laisser cela à la fiche.
 - Les étages de carte exportés n'incluent pas les notes.
 
 ## Tailles

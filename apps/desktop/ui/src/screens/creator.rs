@@ -1,6 +1,6 @@
 use beholder_core::bicorne::{Attribute, BicorneSheet, BicorneSkill, Specialisation, Trait};
 use beholder_core::character::{Character, ClassLevel, HitPoints, Link};
-use beholder_core::compendium::{GameSystem, Hit, Kind, RulesVersion, SearchQuery};
+use beholder_core::compendium::{GameSystem, Hit, Kind, RulesVersion, SRD, SearchQuery};
 use beholder_core::creation::{
     BackgroundHints, POINT_BUY_BUDGET, STANDARD_ARRAY, SpellPlan, background_hints, class_saves,
     class_skills, count_after, feature_options, level_one_hp, mastery_of, options_line,
@@ -133,15 +133,15 @@ const DND_STEPS: [&str; 8] = [
     "create-step-review",
 ];
 
-async fn fetch(
+fn query(
     campaign: CampaignId,
     kind: Kind,
     text: String,
     class: Option<String>,
     level: Option<u8>,
-) -> Vec<Hit> {
+) -> SearchQuery {
     let (sources, hidden) = sources_of(campaign);
-    let query = SearchQuery {
+    SearchQuery {
         text,
         kind: Some(kind),
         class,
@@ -150,10 +150,44 @@ async fn fetch(
         hidden,
         system: Some(GameSystem::Dnd5e),
         ..SearchQuery::default()
-    };
+    }
+}
+
+async fn search(query: SearchQuery) -> Vec<Hit> {
     ipc::call::<Vec<Hit>>("compendium_search", SearchArgs { query })
         .await
         .unwrap_or_default()
+}
+
+async fn fetch(
+    campaign: CampaignId,
+    kind: Kind,
+    text: String,
+    class: Option<String>,
+    level: Option<u8>,
+) -> Vec<Hit> {
+    search(query(campaign, kind, text, class, level)).await
+}
+
+async fn fetch_srd(campaign: CampaignId, kind: Kind, text: String) -> Vec<Hit> {
+    search(SearchQuery {
+        source: Some(SRD.to_owned()),
+        ..query(campaign, kind, text, None, None)
+    })
+    .await
+}
+
+fn prefer_srd(hits: Vec<Hit>, srd: &[Hit]) -> Vec<Hit> {
+    hits.into_iter()
+        .map(|h| {
+            srd.iter()
+                .find(|s| s.name.eq_ignore_ascii_case(&h.name))
+                .map_or(h.clone(), |s| Hit {
+                    others: h.others,
+                    ..s.clone()
+                })
+        })
+        .collect()
 }
 
 fn same(a: &Hit, b: &Hit) -> bool {
@@ -214,8 +248,9 @@ fn Picker(
     Effect::new(move |_| {
         let t = text.get();
         spawn_local_scoped(async move {
-            let found = fetch(campaign, kind, t, None, None).await;
-            hits.try_set(found.into_iter().take(60).collect());
+            let found = fetch(campaign, kind, t.clone(), None, None).await;
+            let srd = fetch_srd(campaign, kind, t).await;
+            hits.try_set(prefer_srd(found, &srd).into_iter().take(60).collect());
         });
     });
     view! {
@@ -336,7 +371,7 @@ fn DndCreator(campaign: CampaignId, on_done: Callback<Option<CharacterId>>) -> i
     let weapon_options = RwSignal::new(Vec::<Hit>::new());
     spawn_local_scoped(async move {
         feat_options.try_set(fetch(campaign, Kind::Feat, String::new(), None, None).await);
-        let weapons = fetch(campaign, Kind::Equipment, String::new(), None, None)
+        let weapons = fetch_srd(campaign, Kind::Equipment, String::new())
             .await
             .into_iter()
             .filter(|h| matches!(&h.facets, beholder_core::compendium::Facets::Equipment { category } if category.eq_ignore_ascii_case("weapons")))
@@ -1400,5 +1435,31 @@ fn BicorneCreator(campaign: CampaignId, on_done: Callback<Option<CharacterId>>) 
                     on:click=move |_| step.update(|s| *s = (*s + 1).min(BICORNE_STEPS.len() - 1))>{move || i18n.t("create-next")}</button>
             </div>
         </section>
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use beholder_core::compendium::{Facets, LIBRARY};
+
+    fn hit(source: &str, name: &str, others: u16) -> Hit {
+        Hit {
+            source: source.to_owned(),
+            key: format!("{source}/{name}"),
+            name: name.to_owned(),
+            facets: Facets::Class,
+            others,
+        }
+    }
+
+    #[test]
+    fn library_duplicates_give_way_to_the_srd_copy() {
+        let found = vec![hit(LIBRARY, "Fighter", 1), hit(LIBRARY, "Artificer", 0)];
+        let srd = vec![hit(SRD, "fighter", 0)];
+        let out = prefer_srd(found, &srd);
+        assert_eq!(out[0].source, SRD);
+        assert_eq!(out[0].others, 1);
+        assert_eq!(out[1].source, LIBRARY);
     }
 }
