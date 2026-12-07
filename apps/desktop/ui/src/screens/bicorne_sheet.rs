@@ -246,7 +246,7 @@ pub fn BicorneSheetView(
                 aria-label=move || i18n.t("bic-filouterie-spend")
                 on:click=move |_| save(&|s| s.filouterie = s.filouterie.saturating_sub(1))>"−"</button>
             <strong>{move || i18n.tr("bic-filouterie-value", &[("current", filou.into()), ("max", filou_max.into())])}</strong>
-            <button type="button" class="pip" disabled=filou >= filou_max
+            <button type="button" class="pip" disabled={filou >= filou_max}
                 aria-label=move || i18n.t("bic-filouterie-gain")
                 on:click=move |_| save(&|s| s.filouterie = (s.filouterie + 1).min(s.filouterie_max))>"+"</button>
             <label class="filter">

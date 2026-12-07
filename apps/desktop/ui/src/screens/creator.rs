@@ -556,7 +556,7 @@ fn DndCreator(campaign: CampaignId, on_done: Callback<Option<CharacterId>>) -> i
                 <span class="grow"></span>
                 <button type="button" disabled=move || step.get() == 0
                     on:click=move |_| step.update(|s| *s = s.saturating_sub(1))>{move || i18n.t("create-back")}</button>
-                <button type="button" class="primary" disabled=move || step.get() + 1 >= DND_STEPS.len()
+                <button type="button" class="primary" disabled={move || step.get() + 1 >= DND_STEPS.len()}
                     on:click=move |_| step.update(|s| *s = (*s + 1).min(DND_STEPS.len() - 1))>{move || i18n.t("create-next")}</button>
             </div>
         </section>
@@ -767,7 +767,7 @@ fn BicorneCreator(campaign: CampaignId, on_done: Callback<Option<CharacterId>>) 
                 <span class="grow"></span>
                 <button type="button" disabled=move || step.get() == 0
                     on:click=move |_| step.update(|s| *s = s.saturating_sub(1))>{move || i18n.t("create-back")}</button>
-                <button type="button" class="primary" disabled=move || step.get() + 1 >= BICORNE_STEPS.len()
+                <button type="button" class="primary" disabled={move || step.get() + 1 >= BICORNE_STEPS.len()}
                     on:click=move |_| step.update(|s| *s = (*s + 1).min(BICORNE_STEPS.len() - 1))>{move || i18n.t("create-next")}</button>
             </div>
         </section>
