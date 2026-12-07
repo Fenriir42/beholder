@@ -31,6 +31,7 @@ pub struct AppCtx {
     pub compendium: RwSignal<Option<CompendiumStatus>>,
     pub available_sources: RwSignal<Option<Vec<beholder_protocol::http::SourceInfo>>>,
     pub preview: RwSignal<Option<beholder_protocol::Preview>>,
+    pub levels_to_go: RwSignal<Option<(beholder_core::CharacterId, u8)>>,
     refresh: StoredValue<Rc<Refresher>, LocalStorage>,
 }
 
@@ -129,6 +130,7 @@ pub fn App() -> impl IntoView {
         compendium: RwSignal::new(None),
         available_sources: RwSignal::new(None),
         preview: RwSignal::new(None),
+        levels_to_go: RwSignal::new(None),
         refresh: StoredValue::new_local(Rc::new(Refresher::default())),
     };
     provide_context(ctx);

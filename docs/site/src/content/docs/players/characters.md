@@ -13,17 +13,22 @@ On the campaign home, open the **Characters** tab. Type a name, pick the rules v
 
 ### Guided creation
 
-**Guided creation** walks through a new character step by step, with **Back** and **Next** or by clicking a step:
+**Guided creation** walks through a new character step by step, with **Back** and **Next** or by clicking a step. Clicking anything you can pick (a species, class, background, feat, weapon or spell) opens its compendium entry in a panel on the side. Each list only offers what your choices allow, and stops you at the number you may take.
 
-1. **Name** and rules version.
-2. **Species**, **class** and **background**, picked from the campaign's compendium sources. The species gives the speed; the class gives the hit die, saving throws and spellcasting; the background gives its skills and its origin feat.
-3. **Ability scores** by standard array (choose which score goes where), point buy (27 points, 8 to 15, with the points left shown), or rolled values you type (4d6, drop the lowest). Then the background's +2 and +1, or +1 to each of its three abilities.
-4. **Skills:** as many as the class allows, from its list; the background's skills are already ticked.
-5. **Review:** the scores, HP at level 1 (hit die plus Constitution), AC, speed, skills and feat. **Create the character** makes it in one go.
+1. **Name**, rules version and **starting level**.
+2. **Species,** then what it asks you to choose: a lineage or ancestry (Elf, Dragonborn, Gnome, Goliath, Tiefling), a skill and an Origin feat (Human).
+3. **Class,** with its level 1 features listed, and the level 1 choices it calls for: a Fighting Style feat, Divine or Primal Order, the weapons whose mastery you use (as many as the class allows, among weapons that have a mastery), and a typed choice for anything else, such as Eldritch Invocations.
+4. **Background,** with its abilities, skills and feat shown.
+5. **Ability scores** by standard array, point buy (27 points, 8 to 15) or rolled values you type (4d6, drop the lowest), then the background's +2 and +1, or +1 to each of its three abilities.
+6. **Skills** from the class list, as many as the class allows (the background's and species' skills are already yours), and Expertise when the class gives it.
+7. **Spells:** cantrips and prepared spells in the numbers the class table gives at your starting level, only from your class's list and spell levels; and the two cantrips and one level 1 spell of Magic Initiate when your background gives it.
+8. **Review:** everything above, plus HP at level 1 (hit die plus Constitution), AC and speed, and a list of anything still to choose. **Create the character** makes it in one go.
 
-Equipment, spells and the subclass are added from the sheet afterwards. A class or background from another source than the SRD may not fill everything in; the review shows what's there before you create it.
+With a starting level above 1, the [guided level-up](#levelling-up) opens right after creation, once per extra level, for the subclass, features, Ability Score Improvements and hit points. Cancelling it stops there. Equipment is added from the sheet.
 
-In a Bicorne campaign, the guided creation goes through the name, the eight skills, the attributes and Filouterie, then specialisations and traits. The *Empire* discovery kit has no creation rules, so it doesn't check totals.
+A class or background from another source than the SRD may not fill everything in; the review shows what's there before you create it.
+
+In a Bicorne campaign, the guided creation goes through the name, the eight skills, the attributes and Filouterie, then specialisations and traits, which you can pick from the library or type. The *Empire* discovery kit has no creation rules, so it doesn't check totals.
 
 ## Playing with the sheet
 

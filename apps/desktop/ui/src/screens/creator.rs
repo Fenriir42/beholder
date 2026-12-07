@@ -2,8 +2,9 @@ use beholder_core::bicorne::{Attribute, BicorneSheet, BicorneSkill, Specialisati
 use beholder_core::character::{Character, ClassLevel, HitPoints, Link};
 use beholder_core::compendium::{GameSystem, Hit, Kind, RulesVersion, SearchQuery};
 use beholder_core::creation::{
-    BackgroundHints, POINT_BUY_BUDGET, STANDARD_ARRAY, background_hints, class_saves, class_skills,
-    level_one_hp, point_buy_spent, species_speed,
+    BackgroundHints, POINT_BUY_BUDGET, STANDARD_ARRAY, SpellPlan, background_hints, class_saves,
+    class_skills, count_after, feature_options, level_one_hp, mastery_of, options_line,
+    point_buy_spent, species_picks, species_speed, spell_plan,
 };
 use beholder_core::rules::{Ability, Caster, Proficiency, Skill, class_defaults, modifier};
 use beholder_core::{CampaignId, CharacterId, UserId};
@@ -114,51 +115,6 @@ pub fn CharacterCreator(
     }
 }
 
-#[component]
-fn Picker(
-    campaign: CampaignId,
-    kind: Kind,
-    picked: Signal<Option<Hit>>,
-    on_pick: Callback<Hit>,
-) -> impl IntoView {
-    let i18n = use_i18n();
-    let text = RwSignal::new(String::new());
-    let hits = RwSignal::new(Vec::<Hit>::new());
-    Effect::new(move |_| {
-        let (sources, hidden) = sources_of(campaign);
-        let query = SearchQuery {
-            text: text.get(),
-            kind: Some(kind),
-            sources,
-            hidden,
-            system: Some(GameSystem::Dnd5e),
-            ..SearchQuery::default()
-        };
-        spawn_local_scoped(async move {
-            if let Ok(h) = ipc::call::<Vec<Hit>>("compendium_search", SearchArgs { query }).await {
-                hits.try_set(h.into_iter().take(40).collect());
-            }
-        });
-    });
-    view! {
-        <input type="search" bind:value=text placeholder=move || i18n.t("cmp-search")
-            aria-label=move || i18n.t("cmp-search")/>
-        <div class="chips">
-            {move || hits.get().into_iter().map(|h| {
-                let chosen = picked.with(|p| p.as_ref().is_some_and(|p| p.key == h.key && p.source == h.source));
-                let label = h.name.clone();
-                let stored = StoredValue::new(h);
-                view! {
-                    <button type="button" class="level-filter" class:active=chosen aria-pressed=chosen.to_string()
-                        on:click=move |_| on_pick.run(stored.get_value())>
-                        {if chosen { format!("✓ {label}") } else { label }}
-                    </button>
-                }
-            }).collect_view()}
-        </div>
-    }
-}
-
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Method {
     Standard,
@@ -166,15 +122,156 @@ enum Method {
     Typed,
 }
 
-const DND_STEPS: [&str; 7] = [
+const DND_STEPS: [&str; 8] = [
     "create-step-basics",
     "kind-species",
     "kind-class",
     "kind-background",
     "sheet-abilities",
     "sheet-skills",
+    "create-step-spells",
     "create-step-review",
 ];
+
+async fn fetch(
+    campaign: CampaignId,
+    kind: Kind,
+    text: String,
+    class: Option<String>,
+    level: Option<u8>,
+) -> Vec<Hit> {
+    let (sources, hidden) = sources_of(campaign);
+    let query = SearchQuery {
+        text,
+        kind: Some(kind),
+        class,
+        level,
+        sources,
+        hidden,
+        system: Some(GameSystem::Dnd5e),
+        ..SearchQuery::default()
+    };
+    ipc::call::<Vec<Hit>>("compendium_search", SearchArgs { query })
+        .await
+        .unwrap_or_default()
+}
+
+fn same(a: &Hit, b: &Hit) -> bool {
+    a.key == b.key && a.source == b.source
+}
+
+#[component]
+fn Choices(
+    options: Signal<Vec<Hit>>,
+    chosen: RwSignal<Vec<Hit>>,
+    max: Signal<u8>,
+    detail: RwSignal<Option<Hit>>,
+) -> impl IntoView {
+    let i18n = use_i18n();
+    view! {
+        <p class="small">{move || i18n.tr("create-chosen", &[("chosen", chosen.with(Vec::len).into()), ("max", max.get().into())])}</p>
+        <div class="chips">
+            {move || options.get().into_iter().map(|h| {
+                let on = chosen.with(|c| c.iter().any(|x| same(x, &h)));
+                let full = chosen.with(Vec::len) >= usize::from(max.get());
+                let label = h.name.clone();
+                let stored = StoredValue::new(h);
+                view! {
+                    <button type="button" class="level-filter" class:active=on aria-pressed=on.to_string()
+                        disabled={!on && full && max.get() > 1}
+                        on:click=move |_| {
+                            let h = stored.get_value();
+                            detail.set(Some(h.clone()));
+                            let limit = usize::from(max.get_untracked());
+                            chosen.update(|c| {
+                                if let Some(i) = c.iter().position(|x| same(x, &h)) {
+                                    c.remove(i);
+                                } else if limit == 1 {
+                                    *c = vec![h];
+                                } else if c.len() < limit {
+                                    c.push(h);
+                                }
+                            });
+                        }>
+                        {if on { format!("✓ {label}") } else { label }}
+                    </button>
+                }
+            }).collect_view()}
+        </div>
+    }
+}
+
+#[component]
+fn Picker(
+    campaign: CampaignId,
+    kind: Kind,
+    chosen: RwSignal<Vec<Hit>>,
+    detail: RwSignal<Option<Hit>>,
+) -> impl IntoView {
+    let i18n = use_i18n();
+    let text = RwSignal::new(String::new());
+    let hits = RwSignal::new(Vec::<Hit>::new());
+    Effect::new(move |_| {
+        let t = text.get();
+        spawn_local_scoped(async move {
+            let found = fetch(campaign, kind, t, None, None).await;
+            hits.try_set(found.into_iter().take(60).collect());
+        });
+    });
+    view! {
+        <input type="search" bind:value=text placeholder=move || i18n.t("cmp-search")
+            aria-label=move || i18n.t("cmp-search")/>
+        <Choices options=hits.into() chosen=chosen max=Signal::derive(|| 1) detail=detail/>
+    }
+}
+
+#[component]
+fn Detail(campaign: CampaignId, detail: RwSignal<Option<Hit>>) -> impl IntoView {
+    let ctx = use_app();
+    let i18n = use_i18n();
+    let html = RwSignal::new(None::<String>);
+    let image_base = ctx.boot.with_untracked(|b| b.image_base.clone());
+    let image_base = StoredValue::new(image_base);
+    Effect::new(move |_| {
+        let Some(h) = detail.get() else {
+            html.set(None);
+            return;
+        };
+        html.set(None);
+        spawn_local_scoped(async move {
+            let text = entry_text(campaign, &h).await;
+            html.try_set(Some(crate::markdown::render(
+                &text,
+                &image_base.get_value(),
+            )));
+        });
+    });
+    move || {
+        let h = detail.get()?;
+        Some(view! {
+            <aside class="play-panel creator-detail" aria-label=move || i18n.t("create-detail")>
+                <div class="toolbar">
+                    <h3 class="grow">{h.name.clone()}</h3>
+                    <button type="button" class="ghost" on:click=move |_| detail.set(None)>{move || i18n.t("sheet-close")}</button>
+                </div>
+                {move || match html.get() {
+                    None => view! { <p class="muted">{move || i18n.t("sheet-loading")}</p> }.into_any(),
+                    Some(body) => view! { <div class="markdown" inner_html=body></div> }.into_any(),
+                }}
+            </aside>
+        })
+    }
+}
+
+#[derive(Clone, Debug, PartialEq)]
+struct ClassFeature {
+    hit: Hit,
+    text: String,
+}
+
+fn first(v: &RwSignal<Vec<Hit>>) -> Option<Hit> {
+    v.with_untracked(|v| v.first().cloned())
+}
 
 #[component]
 fn Steps(steps: &'static [&'static str], step: RwSignal<usize>) -> impl IntoView {
@@ -196,45 +293,177 @@ fn Steps(steps: &'static [&'static str], step: RwSignal<usize>) -> impl IntoView
 
 #[component]
 fn DndCreator(campaign: CampaignId, on_done: Callback<Option<CharacterId>>) -> impl IntoView {
+    let ctx = use_app();
     let i18n = use_i18n();
     let step = RwSignal::new(0usize);
+    let detail = RwSignal::new(None::<Hit>);
     let name = RwSignal::new(String::new());
     let rules = RwSignal::new(RulesVersion::R2024);
-    let species = RwSignal::new(None::<Hit>);
-    let speed = RwSignal::new(30u16);
-    let class = RwSignal::new(None::<Hit>);
-    let background = RwSignal::new(None::<Hit>);
+    let start_level = RwSignal::new(1u8);
+
+    let species = RwSignal::new(Vec::<Hit>::new());
+    let species_text = RwSignal::new(String::new());
+    let species_option = RwSignal::new(None::<String>);
+    let species_skills = RwSignal::new(Vec::<Skill>::new());
+    let origin_feat = RwSignal::new(Vec::<Hit>::new());
+
+    let class = RwSignal::new(Vec::<Hit>::new());
+    let progression = RwSignal::new(None::<beholder_core::progression::Progression>);
+    let features = RwSignal::new(Vec::<ClassFeature>::new());
+    let fighting_style = RwSignal::new(Vec::<Hit>::new());
+    let option_choices = RwSignal::new(Vec::<(String, String)>::new());
+    let free_choices = RwSignal::new(Vec::<(String, String)>::new());
+    let masteries = RwSignal::new(Vec::<Hit>::new());
+    let mastery_names = RwSignal::new(Vec::<(String, String)>::new());
+
+    let background = RwSignal::new(Vec::<Hit>::new());
     let hints = RwSignal::new(BackgroundHints::default());
+
     let method = RwSignal::new(Method::Standard);
     let base = RwSignal::new(STANDARD_ARRAY);
     let triple = RwSignal::new(false);
     let plus2 = RwSignal::new(None::<Ability>);
     let plus1 = RwSignal::new(None::<Ability>);
     let skills = RwSignal::new(Vec::<Skill>::new());
+    let expertise = RwSignal::new(Vec::<Skill>::new());
 
-    let pick_species = Callback::new(move |h: Hit| {
-        species.set(Some(h.clone()));
+    let cantrips = RwSignal::new(Vec::<Hit>::new());
+    let spells = RwSignal::new(Vec::<Hit>::new());
+    let mi_cantrips = RwSignal::new(Vec::<Hit>::new());
+    let mi_spell = RwSignal::new(Vec::<Hit>::new());
+
+    let feat_options = RwSignal::new(Vec::<Hit>::new());
+    let weapon_options = RwSignal::new(Vec::<Hit>::new());
+    spawn_local_scoped(async move {
+        feat_options.try_set(fetch(campaign, Kind::Feat, String::new(), None, None).await);
+        let weapons = fetch(campaign, Kind::Equipment, String::new(), None, None)
+            .await
+            .into_iter()
+            .filter(|h| matches!(&h.facets, beholder_core::compendium::Facets::Equipment { category } if category.eq_ignore_ascii_case("weapons")))
+            .collect();
+        weapon_options.try_set(weapons);
+    });
+    let feats_of = move |category: &'static str| {
+        Signal::derive(move || {
+            feat_options.with(|l| {
+                l.iter()
+                    .filter(|h| matches!(&h.facets, beholder_core::compendium::Facets::Feat { category: c } if c.eq_ignore_ascii_case(category)))
+                    .cloned()
+                    .collect::<Vec<_>>()
+            })
+        })
+    };
+
+    Effect::new(move |_| {
+        let Some(h) = species.with(|s| s.first().cloned()) else {
+            return;
+        };
+        species_option.set(None);
+        species_skills.set(Vec::new());
+        origin_feat.set(Vec::new());
         spawn_local_scoped(async move {
-            let text = entry_text(campaign, &h).await;
-            speed.try_set(species_speed(&text).unwrap_or(30));
+            species_text.try_set(entry_text(campaign, &h).await);
         });
     });
-    let pick_class = Callback::new(move |h: Hit| {
-        class.set(Some(h));
-        skills.set(Vec::new());
-    });
-    let pick_background = Callback::new(move |h: Hit| {
-        background.set(Some(h.clone()));
+    Effect::new(move |_| {
+        let Some(h) = background.with(|s| s.first().cloned()) else {
+            return;
+        };
+        mi_cantrips.set(Vec::new());
+        mi_spell.set(Vec::new());
         spawn_local_scoped(async move {
-            let text = entry_text(campaign, &h).await;
-            let found = background_hints(&text);
+            let found = background_hints(&entry_text(campaign, &h).await);
             plus2.try_set(found.abilities.first().copied());
             plus1.try_set(found.abilities.get(1).copied());
             hints.try_set(found);
         });
     });
+    Effect::new(move |_| {
+        let Some(h) = class.with(|s| s.first().cloned()) else {
+            return;
+        };
+        skills.set(Vec::new());
+        expertise.set(Vec::new());
+        fighting_style.set(Vec::new());
+        option_choices.set(Vec::new());
+        free_choices.set(Vec::new());
+        masteries.set(Vec::new());
+        cantrips.set(Vec::new());
+        spells.set(Vec::new());
+        features.set(Vec::new());
+        let class_name = h.name.clone();
+        let class_link = link(&h);
+        spawn_local_scoped(async move {
+            progression.try_set(
+                crate::screens::level_up::progression_of(campaign, &class_link, Kind::Class).await,
+            );
+            let mut found = Vec::new();
+            for f in fetch(
+                campaign,
+                Kind::Feature,
+                String::new(),
+                Some(class_name),
+                Some(1),
+            )
+            .await
+            {
+                let text = entry_text(campaign, &f).await;
+                found.push(ClassFeature { hit: f, text });
+            }
+            features.try_set(found);
+        });
+    });
 
-    let class_name = move || class.with(|c| c.as_ref().map(|c| c.name.clone()).unwrap_or_default());
+    let class_name = move || class.with(|c| c.first().map(|c| c.name.clone()).unwrap_or_default());
+    let row = move |level: u8| progression.with(|p| p.as_ref().and_then(|p| p.at(level)).cloned());
+    let table_count = move |column: &str| {
+        row(1).and_then(|r| {
+            r.counts
+                .iter()
+                .find(|(c, _)| c.eq_ignore_ascii_case(column))
+                .map(|(_, n)| *n)
+        })
+    };
+    let feature = move |name: &str| {
+        features.with(|f| {
+            f.iter()
+                .find(|x| x.hit.name.eq_ignore_ascii_case(name))
+                .cloned()
+        })
+    };
+    let mastery_count = Signal::derive(move || {
+        table_count("Weapon Mastery")
+            .or_else(|| {
+                feature("Weapon Mastery")
+                    .and_then(|f| count_after(&f.text, "mastery properties of "))
+            })
+            .unwrap_or(0)
+    });
+    let expertise_count = Signal::derive(move || {
+        feature("Expertise")
+            .and_then(|f| count_after(&f.text, "Expertise in "))
+            .unwrap_or(0)
+    });
+    let plan = Signal::derive(move || {
+        row(start_level.get())
+            .as_ref()
+            .and_then(spell_plan)
+            .unwrap_or_default()
+    });
+    let species_need = Signal::derive(move || species_picks(&species_text.get()));
+
+    Effect::new(move |_| {
+        let picked = masteries.get();
+        spawn_local_scoped(async move {
+            let mut named = Vec::new();
+            for h in picked {
+                let m = mastery_of(&entry_text(campaign, &h).await).unwrap_or_default();
+                named.push((h.key.clone(), m));
+            }
+            mastery_names.try_set(named);
+        });
+    });
+
     let bonus = move || {
         let mut b = [0u8; 6];
         if triple.get() {
@@ -267,22 +496,129 @@ fn DndCreator(campaign: CampaignId, on_done: Callback<Option<CharacterId>>) -> i
             Method::Typed => b.iter().all(|s| (3..=18).contains(s)),
         }
     };
+    let proficient = move || {
+        let mut out: Vec<Skill> = skills.get();
+        out.extend(hints.with(|h| h.skills.clone()));
+        out.extend(species_skills.get());
+        out.sort_by_key(|s| s.index());
+        out.dedup();
+        out
+    };
+
+    let missing = move || {
+        let mut out = Vec::new();
+        if name.with(|n| n.trim().is_empty()) {
+            out.push(i18n.t("sheet-new-name"));
+        }
+        if species.with(Vec::is_empty) {
+            out.push(i18n.t("kind-species"));
+        }
+        if class.with(Vec::is_empty) {
+            out.push(i18n.t("kind-class"));
+        }
+        if !base_ok() {
+            out.push(i18n.t("sheet-abilities"));
+        }
+        let opts = options_line(&species_text.get());
+        if !opts.is_empty() && species_option.with(Option::is_none) {
+            out.push(opts[0].split(':').next().unwrap_or_default().to_owned());
+        }
+        let need = species_need.get();
+        if species_skills.with(Vec::len) < usize::from(need.skills) {
+            out.push(i18n.t("create-species-skill"));
+        }
+        if need.origin_feat && origin_feat.with(Vec::is_empty) {
+            out.push(i18n.t("create-origin-feat"));
+        }
+        if feature("Fighting Style").is_some() && fighting_style.with(Vec::is_empty) {
+            out.push("Fighting Style".to_owned());
+        }
+        for f in features.get() {
+            let opts = feature_options(&f.text);
+            if !opts.is_empty() && !option_choices.with(|c| c.iter().any(|(n, _)| *n == f.hit.name))
+            {
+                out.push(f.hit.name.clone());
+            }
+        }
+        if masteries.with(Vec::len) < usize::from(mastery_count.get()) {
+            out.push("Weapon Mastery".to_owned());
+        }
+        let (count, _) = class_skills(&class_name()).unwrap_or((2, Vec::new()));
+        if skills.with(Vec::len) < usize::from(count) {
+            out.push(i18n.t("sheet-skills"));
+        }
+        if expertise.with(Vec::len) < usize::from(expertise_count.get()) {
+            out.push("Expertise".to_owned());
+        }
+        let p = plan.get();
+        if cantrips.with(Vec::len) < usize::from(p.cantrips)
+            || spells.with(Vec::len) < usize::from(p.prepared)
+        {
+            out.push(i18n.t("create-step-spells"));
+        }
+        if hints.with(|h| h.feat_list.is_some())
+            && (mi_cantrips.with(Vec::len) < 2 || mi_spell.with(Vec::is_empty))
+        {
+            out.push("Magic Initiate".to_owned());
+        }
+        out
+    };
 
     let build = move || {
         let mut ch = blank(name.get_untracked(), rules.get_untracked());
-        ch.species = species.get_untracked().as_ref().map(link);
-        ch.background = background.get_untracked().as_ref().map(link);
-        ch.speed = speed.get_untracked();
+        ch.species = first(&species).as_ref().map(link);
+        ch.background = first(&background).as_ref().map(link);
+        let text = species_text.get_untracked();
+        ch.speed = species_speed(&text).unwrap_or(30);
         ch.abilities = scores();
         let hint = hints.get_untracked();
-        if let Some(f) = hint.feat {
-            ch.feats.push(Link {
-                name: f,
-                source: None,
-                key: None,
+        let plain = |name: String| Link {
+            name,
+            source: None,
+            key: None,
+        };
+        if let Some(f) = hint.feat.clone() {
+            let found = feat_options
+                .with_untracked(|l| l.iter().find(|h| h.name.eq_ignore_ascii_case(&f)).map(link));
+            ch.feats.push(found.unwrap_or_else(|| plain(f)));
+        }
+        ch.feats
+            .extend(origin_feat.get_untracked().iter().map(link));
+        ch.feats
+            .extend(fighting_style.get_untracked().iter().map(link));
+        if let Some(o) = species_option.get_untracked() {
+            ch.features.push(plain(o));
+        }
+        ch.features
+            .extend(features.get_untracked().iter().map(|f| link(&f.hit)));
+        for (feature, choice) in option_choices.get_untracked() {
+            ch.features.push(plain(format!("{feature}: {choice}")));
+        }
+        for (feature, choice) in free_choices.get_untracked() {
+            if !choice.trim().is_empty() {
+                ch.features
+                    .push(plain(format!("{feature}: {}", choice.trim())));
+            }
+        }
+        let names = mastery_names.get_untracked();
+        for h in masteries.get_untracked() {
+            let m = names
+                .iter()
+                .find(|(k, _)| *k == h.key)
+                .map(|(_, m)| m.clone())
+                .unwrap_or_default();
+            let label = if m.is_empty() {
+                h.name.clone()
+            } else {
+                format!("{} ({m})", h.name)
+            };
+            ch.features.push(Link {
+                name: format!("Weapon Mastery: {label}"),
+                source: Some(h.source.clone()),
+                key: Some(h.key.clone()),
             });
         }
-        if let Some(c) = class.get_untracked() {
+        if let Some(c) = first(&class) {
             let (hit_die, caster, spell_ability) =
                 class_defaults(&c.name).unwrap_or((8, Caster::None, None));
             ch.classes.push(ClassLevel {
@@ -301,8 +637,34 @@ fn DndCreator(campaign: CampaignId, on_done: Callback<Option<CharacterId>>) -> i
                 temp: 0,
             };
         }
-        for s in skills.get_untracked().into_iter().chain(hint.skills) {
+        for s in proficient() {
             ch.skills[s.index()] = Proficiency::Proficient;
+        }
+        for s in expertise.get_untracked() {
+            ch.skills[s.index()] = Proficiency::Expertise;
+        }
+        let level_of = |h: &Hit| match h.facets {
+            beholder_core::compendium::Facets::Spell { level, .. } => level,
+            _ => 0,
+        };
+        for h in cantrips
+            .get_untracked()
+            .iter()
+            .chain(spells.get_untracked().iter())
+            .chain(mi_cantrips.get_untracked().iter())
+            .chain(mi_spell.get_untracked().iter())
+        {
+            if !ch
+                .spells
+                .iter()
+                .any(|k| k.spell.key.as_deref() == Some(h.key.as_str()))
+            {
+                ch.spells.push(beholder_core::character::KnownSpell {
+                    spell: link(h),
+                    level: level_of(h),
+                    prepared: true,
+                });
+            }
         }
         ch
     };
@@ -313,20 +675,192 @@ fn DndCreator(campaign: CampaignId, on_done: Callback<Option<CharacterId>>) -> i
                 <span>{move || i18n.t("sheet-new-name")}</span>
                 <input type="text" required maxlength="80" bind:value=name/>
             </label>
-            <label class="filter">
-                <span>{move || i18n.t("lib-rules")}</span>
-                <select prop:value=move || format!("{:?}", rules.get())
-                    on:change=move |ev| {
-                        let v = event_target_value(&ev);
-                        if let Some(r) = RULES.into_iter().find(|r| format!("{r:?}") == v) {
-                            rules.set(r);
-                        }
-                    }>
-                    {RULES.into_iter().map(|r| view! {
-                        <option value=format!("{r:?}")>{move || rules_label(i18n, r)}</option>
-                    }).collect_view()}
-                </select>
-            </label>
+            <div class="filters">
+                <label class="filter">
+                    <span>{move || i18n.t("lib-rules")}</span>
+                    <select prop:value=move || format!("{:?}", rules.get())
+                        on:change=move |ev| {
+                            let v = event_target_value(&ev);
+                            if let Some(r) = RULES.into_iter().find(|r| format!("{r:?}") == v) {
+                                rules.set(r);
+                            }
+                        }>
+                        {RULES.into_iter().map(|r| view! {
+                            <option value=format!("{r:?}")>{move || rules_label(i18n, r)}</option>
+                        }).collect_view()}
+                    </select>
+                </label>
+                <label class="filter">
+                    <span>{move || i18n.t("create-start-level")}</span>
+                    <select prop:value=move || start_level.get().to_string()
+                        on:change=move |ev| start_level.set(event_target_value(&ev).parse().unwrap_or(1))>
+                        {(1..=20u8).map(|l| view! { <option value=l.to_string()>{l.to_string()}</option> }).collect_view()}
+                    </select>
+                </label>
+            </div>
+            <p class="muted small">{move || i18n.t("create-start-level-hint")}</p>
+        }
+    };
+
+    let skill_boxes =
+        move |pool: Vec<Skill>, chosen: RwSignal<Vec<Skill>>, max: u8, locked: Vec<Skill>| {
+            pool.into_iter()
+                .filter(|s| !locked.contains(s))
+                .map(|s| {
+                    let on = move || chosen.with(|l| l.contains(&s));
+                    let full = move || chosen.with(Vec::len) >= usize::from(max);
+                    view! {
+                        <label class="choice small">
+                            <input type="checkbox" prop:checked=on disabled=move || !on() && full()
+                                on:change=move |ev| {
+                                    let checked = event_target_checked(&ev);
+                                    chosen.update(|l| {
+                                        l.retain(|x| *x != s);
+                                        if checked && l.len() < usize::from(max) {
+                                            l.push(s);
+                                        }
+                                    });
+                                }/>
+                            {move || i18n.t(skill_key(s))}
+                        </label>
+                    }
+                })
+                .collect_view()
+        };
+
+    let species_step = move || {
+        view! {
+            <Picker campaign=campaign kind=Kind::Species chosen=species detail=detail/>
+            {move || {
+                let opts = options_line(&species_text.get());
+                (!opts.is_empty()).then(|| view! {
+                    <h3>{opts[0].split(':').next().unwrap_or_default().to_owned()}</h3>
+                    <div class="chips">
+                        {opts.into_iter().map(|o| {
+                            let label = o.split_once(':').map_or(o.clone(), |(_, v)| v.trim().to_owned());
+                            let on = species_option.with(|c| c.as_deref() == Some(o.as_str()));
+                            let stored = StoredValue::new(o);
+                            view! {
+                                <button type="button" class="level-filter" class:active=on aria-pressed=on.to_string()
+                                    on:click=move |_| species_option.set(Some(stored.get_value()))>
+                                    {if on { format!("✓ {label}") } else { label }}
+                                </button>
+                            }
+                        }).collect_view()}
+                    </div>
+                })
+            }}
+            {move || {
+                let need = species_need.get();
+                (need.skills > 0).then(|| view! {
+                    <h3>{move || i18n.tr("create-species-skills", &[("count", need.skills.into())])}</h3>
+                    <div class="skills">{skill_boxes(Skill::ALL.to_vec(), species_skills, need.skills, Vec::new())}</div>
+                })
+            }}
+            {move || species_need.get().origin_feat.then(|| view! {
+                <h3>{move || i18n.t("create-origin-feat")}</h3>
+                <Choices options=feats_of("Origin") chosen=origin_feat max=Signal::derive(|| 1) detail=detail/>
+            })}
+        }
+    };
+
+    let class_step = move || {
+        view! {
+            <Picker campaign=campaign kind=Kind::Class chosen=class detail=detail/>
+            {move || {
+                let list = features.get();
+                (!list.is_empty()).then(|| view! {
+                    <h3>{move || i18n.t("create-level-one")}</h3>
+                    <div class="chips">
+                        {list.iter().map(|f| {
+                            let stored = StoredValue::new(f.hit.clone());
+                            let label = f.hit.name.clone();
+                            view! { <button type="button" class="chip private" on:click=move |_| detail.set(Some(stored.get_value()))>{label}</button> }
+                        }).collect_view()}
+                    </div>
+                })
+            }}
+            {move || feature("Fighting Style").map(|_| view! {
+                <h3>"Fighting Style"</h3>
+                <Choices options=feats_of("Fighting Style") chosen=fighting_style max=Signal::derive(|| 1) detail=detail/>
+            })}
+            {move || features.get().into_iter().filter_map(|f| {
+                let opts = feature_options(&f.text);
+                if opts.is_empty() {
+                    return None;
+                }
+                let fname = f.hit.name.clone();
+                Some(view! {
+                    <h3>{fname.clone()}</h3>
+                    <div class="chips">
+                        {opts.into_iter().map(|o| {
+                            let on = option_choices.with(|c| c.iter().any(|(n, v)| *n == fname && *v == o));
+                            let (fname, o2) = (fname.clone(), o.clone());
+                            view! {
+                                <button type="button" class="level-filter" class:active=on aria-pressed=on.to_string()
+                                    on:click=move |_| option_choices.update(|c| {
+                                        c.retain(|(n, _)| *n != fname);
+                                        c.push((fname.clone(), o2.clone()));
+                                    })>
+                                    {if on { format!("✓ {o}") } else { o.clone() }}
+                                </button>
+                            }
+                        }).collect_view()}
+                    </div>
+                })
+            }).collect_view()}
+            {move || (mastery_count.get() > 0).then(|| view! {
+                <h3>"Weapon Mastery"</h3>
+                <Choices options=weapon_options.into() chosen=masteries max=mastery_count detail=detail/>
+            })}
+            {move || {
+                let invocations = table_count("Eldritch Invocations").unwrap_or(0);
+                features.get().into_iter().filter(|f| {
+                    let lower = f.text.to_lowercase();
+                    (lower.contains("of your choice") || f.hit.name.eq_ignore_ascii_case("Eldritch Invocations"))
+                        && feature_options(&f.text).is_empty()
+                        && !["Fighting Style", "Weapon Mastery", "Expertise", "Spellcasting", "Pact Magic"].iter().any(|n| f.hit.name.eq_ignore_ascii_case(n))
+                }).map(|f| {
+                    let fname = f.hit.name.clone();
+                    let count = if fname.eq_ignore_ascii_case("Eldritch Invocations") { invocations.max(1) } else { 1 };
+                    let key = fname.clone();
+                    view! {
+                        <label class="filter">
+                            <span>{move || i18n.tr("create-free-choice", &[("feature", fname.clone().into()), ("count", count.into())])}</span>
+                            <input type="text" maxlength="100"
+                                prop:value=move || free_choices.with(|c| c.iter().find(|(n, _)| *n == key).map(|(_, v)| v.clone()).unwrap_or_default())
+                                on:change={
+                                    let key = f.hit.name.clone();
+                                    move |ev| {
+                                        let v = event_target_value(&ev);
+                                        free_choices.update(|c| {
+                                            c.retain(|(n, _)| *n != key);
+                                            c.push((key.clone(), v));
+                                        });
+                                    }
+                                }/>
+                        </label>
+                    }
+                }).collect_view()
+            }}
+        }
+    };
+
+    let background_step = move || {
+        view! {
+            <Picker campaign=campaign kind=Kind::Background chosen=background detail=detail/>
+            {move || {
+                let h = hints.get();
+                let skills = h.skills.iter().map(|s| i18n.t(skill_key(*s))).collect::<Vec<_>>().join(", ");
+                let abilities = h.abilities.iter().map(|a| i18n.t(ABILITY_KEYS[a.index()])).collect::<Vec<_>>().join(", ");
+                (!background.with(Vec::is_empty)).then(|| view! {
+                    <ul class="plain-list">
+                        <li>{move || i18n.t("sheet-abilities")}": "{abilities.clone()}</li>
+                        <li>{move || i18n.t("sheet-skills")}": "{skills.clone()}</li>
+                        <li>{move || i18n.t("kind-feat")}": "{h.feat.clone().unwrap_or_default()}{h.feat_list.clone().map(|l| format!(" ({l})")).unwrap_or_default()}</li>
+                    </ul>
+                })
+            }}
         }
     };
 
@@ -449,43 +983,95 @@ fn DndCreator(campaign: CampaignId, on_done: Callback<Option<CharacterId>>) -> i
     };
 
     let skill_step = move || {
-        let class_name = class_name();
-        let (count, list) = class_skills(&class_name).unwrap_or((2, Skill::ALL.to_vec()));
-        let from_background = hints.with(|h| h.skills.clone());
-        let boxes = list
-            .into_iter()
-            .filter(|s| !from_background.contains(s))
-            .map(|s| {
-                let on = move || skills.with(|l| l.contains(&s));
-                view! {
-                    <label class="choice small">
-                        <input type="checkbox" prop:checked=on
-                            on:change=move |ev| {
-                                let checked = event_target_checked(&ev);
-                                skills.update(|l| {
-                                    l.retain(|x| *x != s);
-                                    if checked {
-                                        l.push(s);
-                                    }
-                                });
-                            }/>
-                        {move || i18n.t(skill_key(s))}
-                    </label>
-                }
-            })
-            .collect_view();
-        let given = from_background
+        let (count, list) = class_skills(&class_name()).unwrap_or((2, Skill::ALL.to_vec()));
+        let mut locked = hints.with(|h| h.skills.clone());
+        locked.extend(species_skills.get());
+        let given = locked
             .iter()
             .map(|s| i18n.t(skill_key(*s)))
             .collect::<Vec<_>>()
             .join(", ");
+        let exp = expertise_count.get();
         view! {
             <p class="small">{move || i18n.tr("create-skills-pick", &[("count", count.into()), ("chosen", skills.with(Vec::len).into())])}</p>
             {(!given.is_empty()).then(|| view! {
                 <p class="muted small">{move || i18n.tr("create-skills-background", &[("skills", given.clone().into())])}</p>
             })}
-            <div class="skills">{boxes}</div>
+            <div class="skills">{skill_boxes(list, skills, count, locked)}</div>
+            {(exp > 0).then(|| view! {
+                <h3>{move || i18n.tr("create-expertise", &[("count", exp.into())])}</h3>
+                <div class="skills">{move || skill_boxes(proficient(), expertise, exp, Vec::new())}</div>
+            })}
         }
+    };
+
+    let spell_options = RwSignal::new((Vec::<Hit>::new(), Vec::<Hit>::new()));
+    let mi_options = RwSignal::new((Vec::<Hit>::new(), Vec::<Hit>::new()));
+    Effect::new(move |_| {
+        let c = class_name();
+        let max = plan.get().max_level;
+        let list = hints.with(|h| h.feat_list.clone());
+        spawn_local_scoped(async move {
+            if !c.is_empty() {
+                let zero = fetch(
+                    campaign,
+                    Kind::Spell,
+                    String::new(),
+                    Some(c.clone()),
+                    Some(0),
+                )
+                .await;
+                let mut higher = Vec::new();
+                for l in 1..=max {
+                    higher.extend(
+                        fetch(
+                            campaign,
+                            Kind::Spell,
+                            String::new(),
+                            Some(c.clone()),
+                            Some(l),
+                        )
+                        .await,
+                    );
+                }
+                spell_options.try_set((zero, higher));
+            }
+            if let Some(l) = list {
+                let zero = fetch(
+                    campaign,
+                    Kind::Spell,
+                    String::new(),
+                    Some(l.clone()),
+                    Some(0),
+                )
+                .await;
+                let one = fetch(campaign, Kind::Spell, String::new(), Some(l), Some(1)).await;
+                mi_options.try_set((zero, one));
+            }
+        });
+    });
+    let spell_step = move || {
+        let p = plan.get();
+        let mi = hints.with(|h| h.feat_list.clone());
+        if p == SpellPlan::default() && mi.is_none() {
+            return view! { <p class="muted">{move || i18n.t("create-no-spells")}</p> }.into_any();
+        }
+        view! {
+            {(p.cantrips > 0).then(|| view! {
+                <h3>{move || i18n.t("create-cantrips")}</h3>
+                <Choices options=Signal::derive(move || spell_options.with(|s| s.0.clone())) chosen=cantrips max=Signal::derive(move || plan.get().cantrips) detail=detail/>
+            })}
+            {(p.prepared > 0).then(|| view! {
+                <h3>{move || i18n.tr("create-prepared", &[("max", plan.get().max_level.into())])}</h3>
+                <Choices options=Signal::derive(move || spell_options.with(|s| s.1.clone())) chosen=spells max=Signal::derive(move || plan.get().prepared) detail=detail/>
+            })}
+            {mi.map(|l| view! {
+                <h3>{format!("Magic Initiate ({l})")}</h3>
+                <Choices options=Signal::derive(move || mi_options.with(|s| s.0.clone())) chosen=mi_cantrips max=Signal::derive(|| 2) detail=detail/>
+                <Choices options=Signal::derive(move || mi_options.with(|s| s.1.clone())) chosen=mi_spell max=Signal::derive(|| 1) detail=detail/>
+            })}
+        }
+        .into_any()
     };
 
     let review = move || {
@@ -495,30 +1081,41 @@ fn DndCreator(campaign: CampaignId, on_done: Callback<Option<CharacterId>>) -> i
                 <li><span class="muted small">{move || i18n.t(k)}</span>" "<strong>{v}</strong></li>
             }
         };
-        let skill_list = Skill::ALL
-            .into_iter()
-            .filter(|s| ch.skills[s.index()] != Proficiency::None)
-            .map(|s| i18n.t(skill_key(s)))
-            .collect::<Vec<_>>()
-            .join(", ");
-        let scores = Ability::ALL
-            .into_iter()
-            .map(|a| {
-                format!(
-                    "{} {}",
-                    i18n.t(ABILITY_KEYS[a.index()]),
-                    ch.abilities[a.index()]
-                )
-            })
-            .collect::<Vec<_>>()
-            .join(" · ");
-        let missing =
-            name.with(|n| n.trim().is_empty()) || class.with(Option::is_none) || !base_ok();
+        let join = |v: Vec<String>| v.join(", ");
+        let skill_list = join(
+            Skill::ALL
+                .into_iter()
+                .filter(|s| ch.skills[s.index()] != Proficiency::None)
+                .map(|s| {
+                    let n = i18n.t(skill_key(s));
+                    if ch.skills[s.index()] == Proficiency::Expertise {
+                        format!("{n} ★")
+                    } else {
+                        n
+                    }
+                })
+                .collect(),
+        );
+        let scores = join(
+            Ability::ALL
+                .into_iter()
+                .map(|a| {
+                    format!(
+                        "{} {}",
+                        i18n.t(ABILITY_KEYS[a.index()]),
+                        ch.abilities[a.index()]
+                    )
+                })
+                .collect(),
+        );
+        let todo = missing();
+        let blocked = name.with(|n| n.trim().is_empty()) || class.with(Vec::is_empty) || !base_ok();
+        let extra = start_level.get().saturating_sub(1);
         let stored = StoredValue::new(ch.clone());
         view! {
             <ul class="plain-list">
                 {summary("sheet-new-name", ch.name.clone())}
-                {summary("kind-species", ch.species.as_ref().map(|l| l.name.clone()).unwrap_or_default())}
+                {summary("kind-species", join(ch.species.iter().map(|l| l.name.clone()).chain(species_option.get()).collect()))}
                 {summary("kind-class", ch.classes.first().map(|c| c.class.name.clone()).unwrap_or_default())}
                 {summary("kind-background", ch.background.as_ref().map(|l| l.name.clone()).unwrap_or_default())}
                 {summary("sheet-abilities", scores)}
@@ -526,42 +1123,58 @@ fn DndCreator(campaign: CampaignId, on_done: Callback<Option<CharacterId>>) -> i
                 {summary("combat-ac", ch.armor_class().to_string())}
                 {summary("create-speed", ch.speed.to_string())}
                 {summary("sheet-skills", skill_list)}
-                {summary("kind-feat", ch.feats.iter().map(|f| f.name.clone()).collect::<Vec<_>>().join(", "))}
+                {summary("kind-feat", join(ch.feats.iter().map(|f| f.name.clone()).collect()))}
+                {summary("kind-feature", join(ch.features.iter().map(|f| f.name.clone()).collect()))}
+                {summary("create-step-spells", join(ch.spells.iter().map(|s| s.spell.name.clone()).collect()))}
             </ul>
+            {(!todo.is_empty()).then(|| view! {
+                <p class="error" role="alert">{move || i18n.tr("create-still-to-choose", &[("list", todo.join(", ").into())])}</p>
+            })}
+            {(extra > 0).then(|| view! { <p class="small">{move || i18n.tr("create-then-level", &[("count", extra.into())])}</p> })}
             <p class="muted small">{move || i18n.t("create-review-hint")}</p>
-            {missing.then(|| view! { <p class="error" role="alert">{move || i18n.t("create-missing")}</p> })}
-            <button type="button" class="primary" disabled=missing
-                on:click=move |_| submit(campaign, stored.get_value(), on_done)>
+            <button type="button" class="primary" disabled=blocked
+                on:click=move |_| {
+                    let ch = stored.get_value();
+                    let done = Callback::new(move |made: Option<CharacterId>| {
+                        if let (Some(id), true) = (made, extra > 0) {
+                            ctx.levels_to_go.set(Some((id, extra)));
+                        }
+                        on_done.run(made);
+                    });
+                    submit(campaign, ch, done);
+                }>
                 {move || i18n.t("create-finish")}
             </button>
         }
     };
 
-    let body = move || {
-        match step.get() {
+    let body = move || match step.get() {
         0 => basics().into_any(),
-        1 => view! { <Picker campaign=campaign kind=Kind::Species picked=species.into() on_pick=pick_species/> }.into_any(),
-        2 => view! { <Picker campaign=campaign kind=Kind::Class picked=class.into() on_pick=pick_class/> }.into_any(),
-        3 => view! { <Picker campaign=campaign kind=Kind::Background picked=background.into() on_pick=pick_background/> }.into_any(),
+        1 => species_step().into_any(),
+        2 => class_step().into_any(),
+        3 => background_step().into_any(),
         4 => abilities().into_any(),
         5 => skill_step().into_any(),
+        6 => spell_step(),
         _ => review().into_any(),
-    }
     };
     view! {
-        <section class="sheet-section creator">
-            <h2>{move || i18n.t("create-title")}</h2>
-            <Steps steps=&DND_STEPS step=step/>
-            {body}
-            <div class="toolbar">
-                <button type="button" class="ghost" on:click=move |_| on_done.run(None)>{move || i18n.t("cancel")}</button>
-                <span class="grow"></span>
-                <button type="button" disabled=move || step.get() == 0
-                    on:click=move |_| step.update(|s| *s = s.saturating_sub(1))>{move || i18n.t("create-back")}</button>
-                <button type="button" class="primary" disabled={move || step.get() + 1 >= DND_STEPS.len()}
-                    on:click=move |_| step.update(|s| *s = (*s + 1).min(DND_STEPS.len() - 1))>{move || i18n.t("create-next")}</button>
-            </div>
-        </section>
+        <div class="creator-layout" class:with-panel=move || detail.with(Option::is_some)>
+            <section class="sheet-section creator">
+                <h2>{move || i18n.t("create-title")}</h2>
+                <Steps steps=&DND_STEPS step=step/>
+                {body}
+                <div class="toolbar">
+                    <button type="button" class="ghost" on:click=move |_| on_done.run(None)>{move || i18n.t("cancel")}</button>
+                    <span class="grow"></span>
+                    <button type="button" disabled={move || step.get() == 0}
+                        on:click=move |_| step.update(|s| *s = s.saturating_sub(1))>{move || i18n.t("create-back")}</button>
+                    <button type="button" class="primary" disabled={move || step.get() + 1 >= DND_STEPS.len()}
+                        on:click=move |_| step.update(|s| *s = (*s + 1).min(DND_STEPS.len() - 1))>{move || i18n.t("create-next")}</button>
+                </div>
+            </section>
+            <Detail campaign=campaign detail=detail/>
+        </div>
     }
 }
 

@@ -466,7 +466,27 @@ pub fn Sheet(id: CampaignId, selected: RwSignal<Option<CharacterId>>) -> impl In
             .set(character.with(|c| c.as_ref().map(|c| c.id)));
     });
     let leveling = RwSignal::new(false);
-    let done = Callback::new(move |()| leveling.set(false));
+    let done = Callback::new(move |applied: bool| {
+        leveling.set(false);
+        ctx.levels_to_go.update(|p| {
+            *p = match *p {
+                Some((id, n)) if applied && n > 1 => Some((id, n - 1)),
+                _ => None,
+            }
+        });
+    });
+    Effect::new(move |_| {
+        let Some((wanted, _)) = ctx.levels_to_go.get() else {
+            return;
+        };
+        let here = character.with(|c| c.as_ref().map(|c| c.id));
+        if here == Some(wanted) && !leveling.get_untracked() {
+            set_timeout(
+                move || leveling.set(true),
+                std::time::Duration::from_millis(50),
+            );
+        }
+    });
     let bicorne_options = TestOptions::new();
     let bicorne_last = RwSignal::new(None::<beholder_core::CommandId>);
     move || {

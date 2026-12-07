@@ -1,3 +1,4 @@
+use crate::progression::LevelRow;
 use crate::rules::{Ability, Skill, modifier};
 
 pub const STANDARD_ARRAY: [u8; 6] = [15, 14, 13, 12, 10, 8];
@@ -205,6 +206,7 @@ pub struct BackgroundHints {
     pub abilities: Vec<Ability>,
     pub skills: Vec<Skill>,
     pub feat: Option<String>,
+    pub feat_list: Option<String>,
 }
 
 fn labelled(text: &str, label: &str) -> Option<String> {
@@ -244,13 +246,21 @@ pub fn background_hints(text: &str) -> BackgroundHints {
         .into_iter()
         .filter(|s| skill_text.contains(&skill_name(*s).to_lowercase()))
         .collect();
-    let feat = labelled(text, "Feat")
+    let feat_line = labelled(text, "Feat");
+    let feat = feat_line
+        .as_deref()
         .map(|f| f.split('(').next().unwrap_or_default().trim().to_owned())
         .filter(|f| !f.is_empty());
+    let feat_list = feat_line
+        .as_deref()
+        .and_then(|f| f.split_once('(')?.1.split_once(')'))
+        .map(|(inner, _)| inner.trim().to_owned())
+        .filter(|l| !l.is_empty());
     BackgroundHints {
         abilities,
         skills,
         feat,
+        feat_list,
     }
 }
 
@@ -260,6 +270,128 @@ pub fn species_speed(text: &str) -> Option<u16> {
         .find(|w| !w.is_empty())?
         .parse()
         .ok()
+}
+
+pub fn number_word(w: &str) -> Option<u8> {
+    let w = w.trim().to_lowercase();
+    let words = [
+        "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten",
+    ];
+    words
+        .iter()
+        .position(|x| *x == w)
+        .map(|i| i as u8 + 1)
+        .or_else(|| w.parse().ok())
+}
+
+pub fn options_line(text: &str) -> Vec<String> {
+    labelled(text, "Options")
+        .map(|l| {
+            l.split(',')
+                .map(|o| o.trim().to_owned())
+                .filter(|o| !o.is_empty())
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+pub fn feature_options(text: &str) -> Vec<String> {
+    let mut lines = text.lines();
+    if !lines.any(|l| l.contains("of the following")) {
+        return Vec::new();
+    }
+    lines
+        .filter_map(|line| {
+            let plain = line.replace("**", "");
+            let (name, rest) = plain.trim().split_once(". ")?;
+            let ok = !rest.is_empty()
+                && (1..=40).contains(&name.chars().count())
+                && name.chars().next().is_some_and(char::is_uppercase)
+                && name.split_whitespace().count() <= 4
+                && name
+                    .chars()
+                    .all(|c| c.is_alphanumeric() || " '-".contains(c));
+            ok.then(|| name.to_owned())
+        })
+        .collect()
+}
+
+pub fn count_after(text: &str, marker: &str) -> Option<u8> {
+    let lower = text.to_lowercase();
+    let at = lower.find(&marker.to_lowercase())? + marker.len();
+    number_word(lower[at..].split_whitespace().next()?)
+}
+
+pub fn mastery_of(text: &str) -> Option<String> {
+    text.lines().find_map(|line| {
+        let cells: Vec<&str> = line
+            .trim()
+            .trim_matches('|')
+            .split('|')
+            .map(str::trim)
+            .collect();
+        match cells.as_slice() {
+            [label, value] if label.eq_ignore_ascii_case("mastery") && !value.is_empty() => {
+                Some((*value).to_owned())
+            }
+            _ => None,
+        }
+    })
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct SpellPlan {
+    pub cantrips: u8,
+    pub prepared: u8,
+    pub max_level: u8,
+}
+
+pub fn spell_plan(row: &LevelRow) -> Option<SpellPlan> {
+    let count = |names: &[&str]| {
+        row.counts
+            .iter()
+            .find(|(c, _)| names.iter().any(|n| c.eq_ignore_ascii_case(n)))
+            .map_or(0, |(_, n)| *n)
+    };
+    let levels = [
+        "1st", "2nd", "3rd", "4th", "5th", "6th", "7th", "8th", "9th",
+    ];
+    let max_level = levels
+        .iter()
+        .enumerate()
+        .filter(|(_, l)| count(&[**l]) > 0)
+        .map(|(i, _)| i as u8 + 1)
+        .max()
+        .unwrap_or(0);
+    let plan = SpellPlan {
+        cantrips: count(&["Cantrips Known", "Cantrips"]),
+        prepared: count(&["Prepared Spells", "Spells Known"]),
+        max_level,
+    };
+    (plan != SpellPlan::default()).then_some(plan)
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct SpeciesPicks {
+    pub skills: u8,
+    pub origin_feat: bool,
+}
+
+pub fn species_picks(text: &str) -> SpeciesPicks {
+    let lower = text.to_lowercase();
+    let skills = lower
+        .find("skill of your choice")
+        .and_then(|at| {
+            lower[..at]
+                .split_whitespace()
+                .next_back()
+                .and_then(number_word)
+        })
+        .unwrap_or(0);
+    SpeciesPicks {
+        skills,
+        origin_feat: lower.contains("origin feat of your choice"),
+    }
 }
 
 #[cfg(test)]
@@ -316,5 +448,67 @@ mod tests {
         );
         assert_eq!(species_speed("Speed: 25 ft."), Some(25));
         assert_eq!(species_speed("no speed here"), None);
+    }
+
+    #[test]
+    fn srd_level_one_choices_are_read() {
+        let elf = "**Elven Lineage.** Choose a lineage.\n\n**Options** Elven Lineage: Drow, Elven Lineage: High Elf, Elven Lineage: Wood Elf";
+        assert_eq!(options_line(elf).len(), 3);
+        assert_eq!(options_line(elf)[1], "Elven Lineage: High Elf");
+        let order = "*Cleric feature, level 1*\n\nYou have dedicated yourself to one of the following sacred roles of your choice.\n\nProtector. Trained for battle, you gain proficiency.\n\nThaumaturge. You know one extra cantrip. In addition, you gain a bonus.";
+        assert_eq!(feature_options(order), ["Protector", "Thaumaturge"]);
+        assert!(feature_options("No choice. Here it is.").is_empty());
+        assert_eq!(
+            count_after(
+                "You gain Expertise in two of your skill proficiencies",
+                "Expertise in "
+            ),
+            Some(2)
+        );
+        assert_eq!(
+            count_after(
+                "the mastery properties of three kinds of Simple",
+                "mastery properties of "
+            ),
+            Some(3)
+        );
+        assert_eq!(
+            mastery_of("| Properties | Versatile |\n| Mastery | Sap |"),
+            Some("Sap".into())
+        );
+        let human = "**Skillful.** You gain proficiency in one skill of your choice.\n\n**Versatile.** You gain an Origin feat of your choice.";
+        assert_eq!(
+            species_picks(human),
+            SpeciesPicks {
+                skills: 1,
+                origin_feat: true
+            }
+        );
+        let acolyte = "**Feat** Magic Initiate (Cleric)";
+        assert_eq!(
+            background_hints(acolyte).feat_list.as_deref(),
+            Some("Cleric")
+        );
+    }
+
+    #[test]
+    fn spell_plans_come_from_the_class_table() {
+        let row = |counts: &[(&str, u8)]| LevelRow {
+            level: 1,
+            features: Vec::new(),
+            counts: counts.iter().map(|(c, n)| ((*c).to_owned(), *n)).collect(),
+        };
+        let wizard = row(&[("Cantrips Known", 3), ("Prepared Spells", 4), ("1st", 2)]);
+        assert_eq!(
+            spell_plan(&wizard),
+            Some(SpellPlan {
+                cantrips: 3,
+                prepared: 4,
+                max_level: 1
+            })
+        );
+        let fifth = row(&[("Prepared Spells", 9), ("1st", 4), ("2nd", 3), ("3rd", 2)]);
+        assert_eq!(spell_plan(&fifth).map(|p| p.max_level), Some(3));
+        assert_eq!(spell_plan(&row(&[("Weapon Mastery", 3)])), None);
     }
 }

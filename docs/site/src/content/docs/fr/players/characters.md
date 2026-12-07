@@ -13,17 +13,22 @@ Sur l'accueil de la campagne, ouvrez l'onglet **Personnages**. Tapez un nom, cho
 
 ### Création guidée
 
-**Création guidée** fait créer un personnage étape par étape, avec **Retour** et **Suivant** ou en cliquant sur une étape :
+**Création guidée** fait créer un personnage étape par étape, avec **Retour** et **Suivant** ou en cliquant sur une étape. Cliquer sur tout ce qui se choisit (espèce, classe, historique, don, arme ou sort) ouvre son entrée du compendium dans un panneau sur le côté. Chaque liste ne propose que ce que vos choix permettent, et vous arrête au nombre autorisé.
 
-1. **Nom** et version des règles.
-2. **Espèce**, **classe** et **historique**, choisis parmi les sources du compendium de la campagne. L'espèce donne la vitesse ; la classe donne le dé de vie, les jets de sauvegarde et l'incantation ; l'historique donne ses compétences et son don d'origine.
-3. **Caractéristiques** par tableau standard (choisissez quelle valeur va où), achat de points (27 points, de 8 à 15, avec les points restants affichés) ou valeurs lancées que vous saisissez (4d6, en retirant le plus petit). Puis le +2 et le +1 de l'historique, ou +1 à chacune de ses trois caractéristiques.
-4. **Compétences :** autant que la classe le permet, dans sa liste ; celles de l'historique sont déjà cochées.
-5. **Récapitulatif :** les caractéristiques, les points de vie au niveau 1 (dé de vie plus Constitution), la CA, la vitesse, les compétences et le don. **Créer le personnage** le crée d'un coup.
+1. **Nom**, version des règles et **niveau de départ**.
+2. **Espèce,** puis ce qu'elle vous demande de choisir : une lignée ou une ascendance (Elfe, Drakéide, Gnome, Goliath, Tieffelin), une compétence et un don d'origine (Humain).
+3. **Classe,** avec ses aptitudes de niveau 1, et les choix de niveau 1 qu'elle demande : un don de Style de combat, l'Ordre divin ou primordial, les armes dont vous utilisez la botte (autant que la classe le permet, parmi les armes qui en ont une), et un choix saisi pour le reste, comme les Manifestations occultes.
+4. **Historique,** avec ses caractéristiques, compétences et don affichés.
+5. **Caractéristiques** par tableau standard, achat de points (27 points, de 8 à 15) ou valeurs lancées que vous saisissez (4d6, en retirant le plus petit), puis le +2 et le +1 de l'historique, ou +1 à chacune de ses trois caractéristiques.
+6. **Compétences** de la liste de la classe, autant qu'elle le permet (celles de l'historique et de l'espèce sont déjà acquises), et l'Expertise quand la classe la donne.
+7. **Sorts :** sorts mineurs et sorts préparés dans les nombres que donne la table de classe à votre niveau de départ, uniquement dans la liste et les niveaux de sort de votre classe ; et les deux sorts mineurs et le sort de niveau 1 d'Initié à la magie quand votre historique le donne.
+8. **Récapitulatif :** tout ce qui précède, plus les points de vie au niveau 1 (dé de vie plus Constitution), la CA et la vitesse, et la liste de ce qui reste à choisir. **Créer le personnage** le crée d'un coup.
 
-L'équipement, les sorts et la sous-classe s'ajoutent ensuite depuis la fiche. Une classe ou un historique d'une autre source que le SRD peut ne pas tout remplir ; le récapitulatif montre ce qui est rempli avant la création.
+Avec un niveau de départ supérieur à 1, la [montée de niveau guidée](#monter-de-niveau) s'ouvre juste après la création, une fois par niveau supplémentaire, pour la sous-classe, les aptitudes, les améliorations de caractéristiques et les points de vie. L'annuler arrête là. L'équipement s'ajoute depuis la fiche.
 
-Dans une campagne Bicorne, la création guidée passe par le nom, les huit compétences, les attributs et la Filouterie, puis les spécialisations et les traits. Le kit de découverte d'*Empire* n'a pas de règles de création : les totaux ne sont donc pas vérifiés.
+Une classe ou un historique d'une autre source que le SRD peut ne pas tout remplir ; le récapitulatif montre ce qui est rempli avant la création.
+
+Dans une campagne Bicorne, la création guidée passe par le nom, les huit compétences, les attributs et la Filouterie, puis les spécialisations et les traits, à choisir dans la bibliothèque ou à saisir. Le kit de découverte d'*Empire* n'a pas de règles de création : les totaux ne sont donc pas vérifiés.
 
 ## Jouer avec la fiche
 

@@ -314,6 +314,9 @@ select option, select optgroup { color: var(--text); background: var(--surface-r
 .slot-row > span { min-width: 9em; }
 .bicorne-roll { display: flex; flex-direction: column; gap: var(--space-2); }
 .create-steps { list-style: none; margin: 0; padding: 0; }
+.creator-layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-4); align-items: start; }
+.creator-layout.with-panel { grid-template-columns: minmax(0, 1fr) var(--sheet-panel-w); }
+@media (max-width: 860px) { .creator-layout.with-panel { grid-template-columns: minmax(0, 1fr); } }
 .casting { display: flex; gap: var(--space-2); flex-wrap: wrap; }
 .stat.inline { flex-direction: row; gap: var(--space-2); min-width: 0; }
 .level-filter { min-height: var(--touch); border-radius: 999px; }

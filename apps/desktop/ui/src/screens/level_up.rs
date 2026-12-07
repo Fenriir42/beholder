@@ -42,7 +42,11 @@ fn link_of(h: &Hit) -> Link {
     }
 }
 
-async fn progression_of(campaign: CampaignId, link: &Link, kind: Kind) -> Option<Progression> {
+pub(crate) async fn progression_of(
+    campaign: CampaignId,
+    link: &Link,
+    kind: Kind,
+) -> Option<Progression> {
     let (source, key) = match (&link.source, &link.key) {
         (Some(s), Some(k)) => (s.clone(), k.clone()),
         _ => {
@@ -97,7 +101,7 @@ pub fn LevelUpWizard(
     campaign: CampaignId,
     ch: Character,
     roller: Roller,
-    on_done: Callback<()>,
+    on_done: Callback<bool>,
 ) -> impl IntoView {
     let ctx = use_app();
     let i18n = use_i18n();
@@ -566,14 +570,14 @@ pub fn LevelUpWizard(
                 change: CharacterChange::LevelUp(Box::new(up)),
             },
         );
-        on_done.run(());
+        on_done.run(true);
     };
 
     view! {
         <section class="home sheet level-up">
             <div class="toolbar">
                 <h1 class="grow">{move || i18n.tr("levelup-title", &[("level", (total_level + 1).into())])}</h1>
-                <button type="button" class="ghost" on:click=move |_| on_done.run(())>{move || i18n.t("cancel")}</button>
+                <button type="button" class="ghost" on:click=move |_| on_done.run(false)>{move || i18n.t("cancel")}</button>
             </div>
             {class_step}
             {features_step}
