@@ -88,6 +88,10 @@ pub struct FileEntry {
     pub range: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reload: Option<u8>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub skill: Option<String>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub negative: bool,
     #[serde(default)]
     pub text: String,
 }
@@ -201,6 +205,8 @@ fn entry_to_file(e: &Entry) -> FileEntry {
                 (Some(*odd), Some(*even), Some(*triumph), Some(*reload));
             f.range = Some(range.clone());
         }
+        Facets::BicorneSpecialisation { skill } => f.skill = Some(skill.as_str().to_owned()),
+        Facets::BicorneTrait { negative } => f.negative = *negative,
         Facets::Class
         | Facets::Species
         | Facets::Background
@@ -270,6 +276,15 @@ pub fn parse_entry(f: &FileEntry) -> Result<Parsed, String> {
             triumph: f.triumph.ok_or("missing triumph")?,
             range: req(&f.range, "range")?,
             reload: f.reload.unwrap_or(0),
+        },
+        Kind::BicorneSpecialisation => Facets::BicorneSpecialisation {
+            skill: req(&f.skill, "skill").and_then(|s| {
+                beholder_core::bicorne::BicorneSkill::parse(s.trim())
+                    .ok_or_else(|| format!("unknown skill \"{s}\""))
+            })?,
+        },
+        Kind::BicorneTrait => Facets::BicorneTrait {
+            negative: f.negative,
         },
     };
     Ok(Parsed {
@@ -375,6 +390,27 @@ mod tests {
         let back = read(&text, FileFormat::Json).unwrap();
         assert_eq!(parse_entry(&back[0]).unwrap().facets, pistol.facets);
         assert_eq!(parse_entry(&back[1]).unwrap().facets, rule.facets);
+        let spec = Entry {
+            facets: Facets::BicorneSpecialisation {
+                skill: beholder_core::bicorne::BicorneSkill::SavoirFaire,
+            },
+            ..spell()
+        };
+        let flaw = Entry {
+            facets: Facets::BicorneTrait { negative: true },
+            ..spell()
+        };
+        let text = export(&[spec.clone(), flaw.clone()], FileFormat::Yaml).unwrap();
+        let more = read(&text, FileFormat::Yaml).unwrap();
+        assert_eq!(parse_entry(&more[0]).unwrap().facets, spec.facets);
+        assert_eq!(parse_entry(&more[1]).unwrap().facets, flaw.facets);
+        let mut bad_skill = more[0].clone();
+        bad_skill.skill = Some("piloting".into());
+        assert!(
+            parse_entry(&bad_skill)
+                .unwrap_err()
+                .contains("unknown skill")
+        );
         let mut f = back[1].clone();
         f.system = Some("gurps".into());
         assert!(parse_entry(&f).unwrap_err().contains("unknown system"));

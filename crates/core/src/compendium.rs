@@ -2,6 +2,7 @@ use core::fmt;
 
 use serde::{Deserialize, Serialize};
 
+use crate::bicorne::BicorneSkill;
 use crate::ids::UserId;
 
 pub const BUNDLE_FORMAT: u16 = 3;
@@ -176,13 +177,21 @@ pub enum Facets {
         range: String,
         reload: u8,
     },
+    BicorneSpecialisation {
+        skill: BicorneSkill,
+    },
+    BicorneTrait {
+        negative: bool,
+    },
 }
 
 impl Facets {
     pub fn system(&self) -> GameSystem {
         match self {
             Self::Rule { system, .. } => *system,
-            Self::BicorneWeapon { .. } => GameSystem::Bicorne,
+            Self::BicorneWeapon { .. }
+            | Self::BicorneSpecialisation { .. }
+            | Self::BicorneTrait { .. } => GameSystem::Bicorne,
             _ => GameSystem::Dnd5e,
         }
     }
@@ -203,6 +212,8 @@ impl Facets {
             Self::Condition => Kind::Condition,
             Self::Rule { .. } => Kind::Rule,
             Self::BicorneWeapon { .. } => Kind::BicorneWeapon,
+            Self::BicorneSpecialisation { .. } => Kind::BicorneSpecialisation,
+            Self::BicorneTrait { .. } => Kind::BicorneTrait,
         }
     }
 }
@@ -223,10 +234,12 @@ pub enum Kind {
     Condition,
     Rule,
     BicorneWeapon,
+    BicorneSpecialisation,
+    BicorneTrait,
 }
 
 impl Kind {
-    pub const ALL: [Self; 14] = [
+    pub const ALL: [Self; 16] = [
         Self::Spell,
         Self::Monster,
         Self::MagicItem,
@@ -241,12 +254,16 @@ impl Kind {
         Self::Condition,
         Self::Rule,
         Self::BicorneWeapon,
+        Self::BicorneSpecialisation,
+        Self::BicorneTrait,
     ];
 
     pub fn system(self) -> Option<GameSystem> {
         match self {
             Self::Rule => None,
-            Self::BicorneWeapon => Some(GameSystem::Bicorne),
+            Self::BicorneWeapon | Self::BicorneSpecialisation | Self::BicorneTrait => {
+                Some(GameSystem::Bicorne)
+            }
             _ => Some(GameSystem::Dnd5e),
         }
     }
@@ -267,6 +284,8 @@ impl Kind {
             Self::Condition => "condition",
             Self::Rule => "rule",
             Self::BicorneWeapon => "bicorne-weapon",
+            Self::BicorneSpecialisation => "bicorne-specialisation",
+            Self::BicorneTrait => "bicorne-trait",
         }
     }
 
@@ -329,7 +348,9 @@ impl SearchQuery {
             | Facets::Trait
             | Facets::Condition
             | Facets::Rule { .. }
-            | Facets::BicorneWeapon { .. } => true,
+            | Facets::BicorneWeapon { .. }
+            | Facets::BicorneSpecialisation { .. }
+            | Facets::BicorneTrait { .. } => true,
         }
     }
 }

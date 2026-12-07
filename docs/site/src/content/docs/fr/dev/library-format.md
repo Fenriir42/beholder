@@ -53,7 +53,7 @@ entries:
 
 | Champ | Obligatoire | Valeur |
 |---|---|---|
-| `kind` | oui | `spell`, `monster`, `magic-item`, `equipment`, `class`, `subclass`, `species`, `background`, `feat`, `feature`, `trait`, `condition`, `rule`, `bicorne-weapon` |
+| `kind` | oui | `spell`, `monster`, `magic-item`, `equipment`, `class`, `subclass`, `species`, `background`, `feat`, `feature`, `trait`, `condition`, `rule`, `bicorne-weapon`, `bicorne-specialisation`, `bicorne-trait` |
 | `name` | oui | 1 à 120 caractères |
 | `book` | non | 1 à 120 caractères |
 | `rules` | non | `"2024"` (par défaut), `"2014"` ou `level-up` |
@@ -71,9 +71,11 @@ entries:
 | `feature` | `class` et `level` (1–20), tous deux obligatoires |
 | `rule` | `section` (obligatoire), `system` : `dnd5e` (par défaut) ou `bicorne` |
 | `bicorne-weapon` | `odd`, `even`, `triumph` (dégâts sur un résultat impair, pair ou un Triomphe, 0–30) et `range`, tous obligatoires ; `reload` (tours, 0–20, 0 par défaut) |
+| `bicorne-specialisation` | `skill` (obligatoire) : `combat`, `discretion`, `erudition`, `expression`, `gaillardise`, `observation`, `rustique` ou `savoir-faire` |
+| `bicorne-trait` | `negative` (booléen, faux par défaut) |
 | autres | aucun |
 
-Les entrées `rule` et `bicorne-weapon` appartiennent à un système de jeu. Le compendium d'une campagne n'affiche que les entrées de son système ; tous les autres types relèvent de D&D 5e.
+Les entrées `rule`, `bicorne-weapon`, `bicorne-specialisation` et `bicorne-trait` appartiennent à un système de jeu. Le compendium d'une campagne n'affiche que les entrées de son système ; tous les autres types relèvent de D&D 5e.
 
 Les chaînes des champs sont limitées à 80 caractères et un sort à 32 classes. Les champs inconnus sont ignorés.
 

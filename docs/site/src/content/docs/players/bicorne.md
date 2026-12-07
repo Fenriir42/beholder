@@ -15,6 +15,10 @@ A Bicorne campaign uses only the server library: the SRD and Open5e books aren't
 
 - **Rule:** a section of the rules, tagged with its game system and a section name (Tests, Combat…).
 - **Weapon (Bicorne):** damage on an odd result, an even result and a Triomphe, the optimal range, and the turns needed to reload.
+- **Specialisation (Bicorne):** a specialisation and the skill it belongs to.
+- **Trait (Bicorne):** a trait, marked negative or not.
+
+The character sheet and the guided creation offer the library's specialisations and traits as one-click choices, and you can still type your own.
 
 Add them in the library editor, or import a [library file](/docs/dev/library-format/) with `rule` and `bicorne-weapon` entries.
 

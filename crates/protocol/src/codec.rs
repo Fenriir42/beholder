@@ -643,6 +643,10 @@ mod tests {
                 system: compendium::GameSystem::Bicorne,
                 section: "Combat".into(),
             }),
+            draft(compendium::Facets::BicorneSpecialisation {
+                skill: beholder_core::bicorne::BicorneSkill::Erudition,
+            }),
+            draft(compendium::Facets::BicorneTrait { negative: true }),
             draft(compendium::Facets::BicorneWeapon {
                 odd: 8,
                 even: 9,

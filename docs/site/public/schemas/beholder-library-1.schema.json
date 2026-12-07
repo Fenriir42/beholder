@@ -17,7 +17,7 @@
       "required": ["kind", "name"],
       "properties": {
         "kind": {
-          "enum": ["spell", "monster", "magic-item", "equipment", "class", "subclass", "species", "background", "feat", "feature", "trait", "condition", "rule", "bicorne-weapon"]
+          "enum": ["spell", "monster", "magic-item", "equipment", "class", "subclass", "species", "background", "feat", "feature", "trait", "condition", "rule", "bicorne-weapon", "bicorne-specialisation", "bicorne-trait"]
         },
         "name": { "allOf": [{ "$ref": "#/$defs/line" }, { "maxLength": 120 }] },
         "book": { "allOf": [{ "$ref": "#/$defs/line" }, { "maxLength": 120 }] },
@@ -41,7 +41,9 @@
         "even": { "type": "integer", "minimum": 0, "maximum": 30 },
         "triumph": { "type": "integer", "minimum": 0, "maximum": 30 },
         "range": { "$ref": "#/$defs/facet" },
-        "reload": { "type": "integer", "minimum": 0, "maximum": 20 }
+        "reload": { "type": "integer", "minimum": 0, "maximum": 20 },
+        "skill": { "enum": ["combat", "discretion", "erudition", "expression", "gaillardise", "observation", "rustique", "savoir-faire"] },
+        "negative": { "type": "boolean" }
       },
       "allOf": [
         { "if": { "properties": { "kind": { "const": "spell" } } }, "then": { "required": ["school"], "properties": { "level": { "maximum": 9 } } } },
@@ -51,7 +53,8 @@
         { "if": { "properties": { "kind": { "const": "subclass" } } }, "then": { "required": ["class"] } },
         { "if": { "properties": { "kind": { "const": "feature" } } }, "then": { "required": ["class", "level"], "properties": { "level": { "minimum": 1 } } } },
         { "if": { "properties": { "kind": { "const": "rule" } } }, "then": { "required": ["section"] } },
-        { "if": { "properties": { "kind": { "const": "bicorne-weapon" } } }, "then": { "required": ["odd", "even", "triumph", "range"] } }
+        { "if": { "properties": { "kind": { "const": "bicorne-weapon" } } }, "then": { "required": ["odd", "even", "triumph", "range"] } },
+        { "if": { "properties": { "kind": { "const": "bicorne-specialisation" } } }, "then": { "required": ["skill"] } }
       ]
     }
   }

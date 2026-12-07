@@ -180,6 +180,19 @@ pub fn meta(i18n: I18n, f: &Facets) -> String {
                 )
             }
         }
+        Facets::BicorneSpecialisation { skill } => format!(
+            "{} · {}",
+            kind_label(i18n, f.kind()),
+            i18n.t(crate::screens::bicorne_sheet::bicorne_skill_key(*skill))
+        ),
+        Facets::BicorneTrait { negative } => {
+            let base = kind_label(i18n, f.kind());
+            if *negative {
+                format!("{base} · {}", i18n.t("bic-trait-negative"))
+            } else {
+                base
+            }
+        }
         Facets::Class
         | Facets::Species
         | Facets::Background

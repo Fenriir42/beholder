@@ -1023,6 +1023,17 @@ pub fn to_draft(v: &Value) -> Option<Draft> {
                 *range = r;
             }
         }
+        Facets::BicorneSpecialisation { skill } => {
+            if let Some(k) = str_of("skill")
+                .as_deref()
+                .and_then(beholder_core::bicorne::BicorneSkill::parse)
+            {
+                *skill = k;
+            }
+        }
+        Facets::BicorneTrait { negative } => {
+            *negative = v.get("negative").and_then(Value::as_bool).unwrap_or(false);
+        }
         Facets::Class
         | Facets::Species
         | Facets::Background

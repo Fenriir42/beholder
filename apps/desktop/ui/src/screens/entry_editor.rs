@@ -53,6 +53,8 @@ struct Fields {
     triumph: u8,
     range: String,
     reload: u8,
+    bicorne_skill: Option<beholder_core::bicorne::BicorneSkill>,
+    negative: bool,
 }
 
 impl Fields {
@@ -117,6 +119,8 @@ impl Fields {
                 (out.odd, out.even, out.triumph, out.reload) = (*odd, *even, *triumph, *reload);
                 out.range = range.clone();
             }
+            Facets::BicorneSpecialisation { skill } => out.bicorne_skill = Some(*skill),
+            Facets::BicorneTrait { negative } => out.negative = *negative,
             Facets::Class
             | Facets::Species
             | Facets::Background
@@ -180,6 +184,14 @@ impl Fields {
                 triumph: self.triumph,
                 range: t(&self.range),
                 reload: self.reload,
+            },
+            Kind::BicorneSpecialisation => Facets::BicorneSpecialisation {
+                skill: self
+                    .bicorne_skill
+                    .unwrap_or(beholder_core::bicorne::BicorneSkill::Combat),
+            },
+            Kind::BicorneTrait => Facets::BicorneTrait {
+                negative: self.negative,
             },
         }
     }
@@ -416,6 +428,24 @@ pub fn EntryEditor(existing: Option<Entry>, on_done: Callback<Option<String>>) -
             {number(|f| f.reload, |f, v| f.reload = v, 0..=20, "lib-reload")}
         }
         .into_any(),
+        Kind::BicorneSpecialisation => {
+            use beholder_core::bicorne::BicorneSkill;
+            view! {
+                <label class="filter">
+                    <span>{move || i18n.t("bic-skill")}</span>
+                    <select prop:value=move || fields.with(|f| f.bicorne_skill.unwrap_or(BicorneSkill::Combat).as_str())
+                        on:change=move |ev| fields.update(|f| f.bicorne_skill = BicorneSkill::parse(&event_target_value(&ev)))>
+                        {BicorneSkill::ALL.into_iter().map(|k| view! {
+                            <option value=k.as_str()>{move || i18n.t(crate::screens::bicorne_sheet::bicorne_skill_key(k))}</option>
+                        }).collect_view()}
+                    </select>
+                </label>
+            }
+            .into_any()
+        }
+        Kind::BicorneTrait => {
+            check(|f| f.negative, |f, v| f.negative = v, "bic-trait-negative").into_any()
+        }
         Kind::Class | Kind::Species | Kind::Background | Kind::Trait | Kind::Condition => {
             ().into_any()
         }

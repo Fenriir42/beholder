@@ -483,6 +483,13 @@ pub fn default_facets(kind: Kind) -> (Facets, bool) {
             },
             false,
         ),
+        Kind::BicorneSpecialisation => (
+            Facets::BicorneSpecialisation {
+                skill: crate::bicorne::BicorneSkill::Combat,
+            },
+            false,
+        ),
+        Kind::BicorneTrait => (Facets::BicorneTrait { negative: false }, true),
         Kind::BicorneWeapon => (
             Facets::BicorneWeapon {
                 odd: 0,

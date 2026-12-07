@@ -15,6 +15,10 @@ Une campagne Bicorne n'utilise que la bibliothèque du serveur : le SRD et les l
 
 - **Règle :** une section des règles, avec son système de jeu et un nom de section (Tests, Combat…).
 - **Arme (Bicorne) :** les dégâts sur un résultat impair, un résultat pair et un Triomphe, la portée optimale, et les tours nécessaires pour recharger.
+- **Spécialisation (Bicorne) :** une spécialisation et la compétence à laquelle elle appartient.
+- **Trait (Bicorne) :** un trait, marqué négatif ou non.
+
+La fiche de personnage et la création guidée proposent les spécialisations et les traits de la bibliothèque en un clic, et vous pouvez toujours saisir les vôtres.
 
 Ajoutez-les dans l'éditeur de la bibliothèque, ou importez un [fichier de bibliothèque](/docs/fr/dev/library-format/) contenant des entrées `rule` et `bicorne-weapon`.
 

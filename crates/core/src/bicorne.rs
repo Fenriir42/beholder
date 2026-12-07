@@ -29,6 +29,23 @@ impl BicorneSkill {
     pub fn index(self) -> usize {
         self as usize
     }
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Combat => "combat",
+            Self::Discretion => "discretion",
+            Self::Erudition => "erudition",
+            Self::Expression => "expression",
+            Self::Gaillardise => "gaillardise",
+            Self::Observation => "observation",
+            Self::Rustique => "rustique",
+            Self::SavoirFaire => "savoir-faire",
+        }
+    }
+
+    pub fn parse(s: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|k| k.as_str() == s)
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]

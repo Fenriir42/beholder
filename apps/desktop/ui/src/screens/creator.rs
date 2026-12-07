@@ -14,7 +14,9 @@ use leptos::task::spawn_local_scoped;
 use crate::app::{error_key, use_app};
 use crate::i18n::use_i18n;
 use crate::ipc;
-use crate::screens::bicorne_sheet::{attribute_key, bicorne_skill_key};
+use crate::screens::bicorne_sheet::{
+    LibraryPicks, attribute_key, bicorne_skill_key, specialisation_of, trait_of,
+};
 use crate::screens::compendium::rules_label;
 use crate::screens::entry_editor::RULES;
 use crate::screens::sheet::{ABILITY_KEYS, signed, skill_key};
@@ -686,6 +688,13 @@ fn BicorneCreator(campaign: CampaignId, on_done: Callback<Option<CharacterId>>) 
         view! {
             <h3>{move || i18n.t("bic-specialisations")}</h3>
             <ul class="plain-list">{specs}</ul>
+            <LibraryPicks campaign=campaign kind=Kind::BicorneSpecialisation
+                taken=Signal::derive(move || sheet.with(|s| s.specialisations.iter().map(|x| x.name.clone()).collect()))
+                on_pick=Callback::new(move |h| {
+                    if let Some(sp) = specialisation_of(&h) {
+                        sheet.update(|s| s.specialisations.push(sp));
+                    }
+                })/>
             <form class="skill-row" on:submit=add_spec>
                 <select prop:value=move || format!("{:?}", new_spec_skill.get()) aria-label=move || i18n.t("bic-skill")
                     on:change=move |ev| { if let Some(k) = skill_from(&event_target_value(&ev)) { new_spec_skill.set(k); } }>
@@ -697,6 +706,13 @@ fn BicorneCreator(campaign: CampaignId, on_done: Callback<Option<CharacterId>>) 
             <h3>{move || i18n.t("bic-traits")}</h3>
             <p class="muted small">{move || i18n.t("bic-traits-hint")}</p>
             <ul class="plain-list">{list}</ul>
+            <LibraryPicks campaign=campaign kind=Kind::BicorneTrait
+                taken=Signal::derive(move || sheet.with(|s| s.traits.iter().map(|x| x.name.clone()).collect()))
+                on_pick=Callback::new(move |h| {
+                    if let Some(t) = trait_of(&h) {
+                        sheet.update(|s| s.traits.push(t));
+                    }
+                })/>
             <form class="skill-row" on:submit=add_trait>
                 <input type="text" class="grow" maxlength="120" bind:value=new_trait placeholder=move || i18n.t("bic-trait-placeholder")/>
                 <label class="choice small">

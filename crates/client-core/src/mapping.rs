@@ -541,7 +541,10 @@ pub fn map(p: &Profile, v: &Value) -> Result<Mapped, String> {
                 .unwrap_or(1)
                 .clamp(1, 20);
         }
-        Facets::Rule { .. } | Facets::BicorneWeapon { .. } => partial.set(true),
+        Facets::Rule { .. }
+        | Facets::BicorneWeapon { .. }
+        | Facets::BicorneSpecialisation { .. }
+        | Facets::BicorneTrait { .. } => partial.set(true),
         Facets::Class
         | Facets::Species
         | Facets::Background

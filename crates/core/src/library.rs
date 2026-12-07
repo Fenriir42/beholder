@@ -59,7 +59,9 @@ impl LibraryDraft {
             | Facets::Species
             | Facets::Background
             | Facets::Trait
-            | Facets::Condition => true,
+            | Facets::Condition
+            | Facets::BicorneSpecialisation { .. }
+            | Facets::BicorneTrait { .. } => true,
         };
         if ok {
             Ok(())

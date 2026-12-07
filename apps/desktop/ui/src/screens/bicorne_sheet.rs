@@ -401,6 +401,13 @@ pub fn BicorneSheetView(
             <fieldset class="sheet-section">
                 <legend>{move || i18n.t("bic-specialisations")}</legend>
                 {specs}
+                <LibraryPicks campaign=campaign kind=beholder_core::compendium::Kind::BicorneSpecialisation
+                    taken=Signal::derive(move || sheet.with_value(|s| s.specialisations.iter().map(|x| x.name.clone()).collect()))
+                    on_pick=Callback::new(move |h| {
+                        if let Some(sp) = specialisation_of(&h) {
+                            save(&|s| s.specialisations.push(sp.clone()));
+                        }
+                    })/>
                 <div class="skill-row">
                     <select prop:value=move || format!("{:?}", new_spec_skill.get()) aria-label=move || i18n.t("bic-skill")
                         on:change=move |ev| {
@@ -419,6 +426,13 @@ pub fn BicorneSheetView(
             </fieldset>
             <fieldset class="sheet-section">
                 <legend>{move || i18n.t("bic-traits")}</legend>
+                <LibraryPicks campaign=campaign kind=beholder_core::compendium::Kind::BicorneTrait
+                    taken=Signal::derive(move || sheet.with_value(|s| s.traits.iter().map(|x| x.name.clone()).collect()))
+                    on_pick=Callback::new(move |h| {
+                        if let Some(t) = trait_of(&h) {
+                            save(&|s| s.traits.push(t.clone()));
+                        }
+                    })/>
                 <p class="muted small">{move || i18n.t("bic-traits-hint")}</p>
                 {traits}
                 <div class="skill-row">
@@ -449,5 +463,94 @@ pub fn BicorneSheetView(
                 })}
             </div>
         </section>
+    }
+}
+
+#[derive(serde::Serialize)]
+struct PickArgs {
+    query: beholder_core::compendium::SearchQuery,
+}
+
+#[component]
+pub fn LibraryPicks(
+    campaign: CampaignId,
+    kind: beholder_core::compendium::Kind,
+    taken: Signal<Vec<String>>,
+    on_pick: Callback<beholder_core::compendium::Hit>,
+) -> impl IntoView {
+    use beholder_core::compendium::{GameSystem, Hit, SearchQuery};
+    let ctx = use_app();
+    let i18n = use_i18n();
+    let hits = RwSignal::new(Vec::<Hit>::new());
+    let (sources, hidden) = ctx.view.with_untracked(|v| {
+        v.campaigns
+            .iter()
+            .find(|c| c.campaign.id == campaign)
+            .map(|c| {
+                (
+                    c.campaign.sources.clone(),
+                    c.campaign.hidden.iter().map(|h| h.to_string()).collect(),
+                )
+            })
+            .unwrap_or_default()
+    });
+    let query = SearchQuery {
+        kind: Some(kind),
+        system: Some(GameSystem::Bicorne),
+        sources,
+        hidden,
+        ..SearchQuery::default()
+    };
+    leptos::task::spawn_local_scoped(async move {
+        if let Ok(h) = crate::ipc::call::<Vec<Hit>>("compendium_search", PickArgs { query }).await {
+            hits.try_set(h);
+        }
+    });
+    move || {
+        let free: Vec<Hit> = hits
+            .get()
+            .into_iter()
+            .filter(|h| taken.with(|t| !t.iter().any(|n| n.eq_ignore_ascii_case(&h.name))))
+            .collect();
+        if hits.with(Vec::is_empty) {
+            return view! { <p class="muted small">{move || i18n.t("bic-library-empty")}</p> }
+                .into_any();
+        }
+        view! {
+            <div class="chips" role="group" aria-label=move || i18n.t("bic-from-library")>
+                {free.into_iter().map(|h| {
+                    let label = format!("+ {}", h.name);
+                    let stored = StoredValue::new(h);
+                    view! {
+                        <button type="button" class="level-filter" on:click=move |_| on_pick.run(stored.get_value())>
+                            {label}
+                        </button>
+                    }
+                }).collect_view()}
+            </div>
+        }
+        .into_any()
+    }
+}
+
+pub(crate) fn specialisation_of(h: &beholder_core::compendium::Hit) -> Option<Specialisation> {
+    match h.facets {
+        beholder_core::compendium::Facets::BicorneSpecialisation { skill } => {
+            Some(Specialisation {
+                skill,
+                name: h.name.clone(),
+            })
+        }
+        _ => None,
+    }
+}
+
+pub(crate) fn trait_of(h: &beholder_core::compendium::Hit) -> Option<Trait> {
+    match h.facets {
+        beholder_core::compendium::Facets::BicorneTrait { negative } => Some(Trait {
+            name: h.name.clone(),
+            negative,
+        }),
+        _ => None,
     }
 }
