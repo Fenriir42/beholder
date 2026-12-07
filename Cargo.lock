@@ -275,7 +275,7 @@ dependencies = [
 
 [[package]]
 name = "beholder-desktop"
-version = "0.1.5"
+version = "1.0.0-rc.1"
 dependencies = [
  "beholder-client-core",
  "beholder-core",
@@ -341,7 +341,7 @@ dependencies = [
 
 [[package]]
 name = "beholder-server"
-version = "0.1.5"
+version = "1.0.0-rc.1"
 dependencies = [
  "anyhow",
  "argon2",
