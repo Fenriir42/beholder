@@ -6,6 +6,7 @@ pub mod combat;
 pub mod compendium;
 pub mod dice;
 pub mod explore;
+pub mod explore_svg;
 pub mod ids;
 pub mod library;
 pub mod mapping;

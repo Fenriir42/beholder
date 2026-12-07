@@ -930,3 +930,6 @@ bic-absorb-light = Light wounds taken
 bic-absorb-serious = Serious wounds taken
 bic-apply-damage = Apply
 bic-hit = Hit: { $damage } damage to { $target }
+explore-export = Export this floor (SVG)
+explore-export-hidden = Include hidden parts
+explore-exported = Saved to { $path }

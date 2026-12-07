@@ -930,3 +930,6 @@ bic-absorb-light = Blessures légères encaissées
 bic-absorb-serious = Blessures graves encaissées
 bic-apply-damage = Appliquer
 bic-hit = Touché : { $damage } dégâts à { $target }
+explore-export = Exporter cet étage (SVG)
+explore-export-hidden = Inclure les parties cachées
+explore-exported = Enregistré dans { $path }

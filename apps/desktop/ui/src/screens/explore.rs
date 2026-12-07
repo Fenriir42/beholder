@@ -23,6 +23,15 @@ struct OpArgs {
     op: MapOp,
 }
 
+#[derive(serde::Serialize)]
+struct ExportArgs {
+    campaign_id: String,
+    map: MapId,
+    floor: i16,
+    title: String,
+    include_hidden: bool,
+}
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Tool {
     Select,
@@ -619,6 +628,30 @@ fn MapView(c: Ctx, id: MapId) -> impl IntoView {
         }
     };
 
+    let export_hidden = RwSignal::new(false);
+    let exported = RwSignal::new(None::<String>);
+    let export = move |_| {
+        let Some(name) = map.with_untracked(|m| m.as_ref().map(|m| m.meta.name.clone())) else {
+            return;
+        };
+        let f = floor.get_untracked();
+        let args = ExportArgs {
+            campaign_id: c.campaign.to_string(),
+            map: id,
+            floor: f,
+            title: format!("{name} · {}", floor_label(i18n, f)),
+            include_hidden: export_hidden.get_untracked(),
+        };
+        let app = use_app();
+        spawn_local_scoped(async move {
+            match crate::ipc::call::<String>("map_export", args).await {
+                Ok(path) => {
+                    exported.try_set(Some(i18n.tr("explore-exported", &[("path", path.into())])));
+                }
+                Err(e) => app.notify(crate::app::error_key(e)),
+            }
+        });
+    };
     let header = move || {
         let m = map.get()?;
         let manage = c.is_dm.get() || Some(m.meta.owner) == c.me.get();
@@ -651,6 +684,14 @@ fn MapView(c: Ctx, id: MapId) -> impl IntoView {
                     <button type="button" class="ghost" on:click=move |_| act(MapOp::Cover { id, hidden: true })>{move || i18n.t("explore-cover-all")}</button>
                     <button type="button" class="ghost" on:click=move |_| act(MapOp::Cover { id, hidden: false })>{move || i18n.t("explore-reveal-all")}</button>
                 })}
+                <button type="button" class="ghost" on:click=export>{move || i18n.t("explore-export")}</button>
+                {c.is_dm.get().then(|| view! {
+                    <label class="choice small">
+                        <input type="checkbox" bind:checked=export_hidden/>
+                        {move || i18n.t("explore-export-hidden")}
+                    </label>
+                })}
+                {move || exported.get().map(|p| view! { <span class="muted small">{p}</span> })}
                 {manage.then_some(move || if confirm.get() {
                     view! {
                         <button type="button" class="danger" on:click=move |_| act(MapOp::Delete { id })>{icons::trash()}{move || i18n.t("explore-delete-confirm")}</button>

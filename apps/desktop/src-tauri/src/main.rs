@@ -95,6 +95,7 @@ fn main() {
             commands::token_preview,
             commands::character_create,
             commands::character_export,
+            commands::map_export,
             commands::character_import,
             commands::bulk_open,
             commands::bulk_values,

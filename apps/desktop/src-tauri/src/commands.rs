@@ -889,6 +889,50 @@ struct CharacterFile {
 const CHARACTER_FORMAT: &str = "beholder-character";
 
 #[tauri::command(rename_all = "snake_case")]
+pub fn map_export(
+    app: AppHandle,
+    shell: State<'_, Shell>,
+    campaign_id: String,
+    map: beholder_core::MapId,
+    floor: i16,
+    title: String,
+    include_hidden: bool,
+) -> Result<String, IpcError> {
+    let campaign = self::campaign_id(&campaign_id)?;
+    let view = shell
+        .session()?
+        .client
+        .view()
+        .map_err(|_| IpcError::Storage)?;
+    let found = view
+        .campaigns
+        .into_iter()
+        .find(|c| c.campaign.id == campaign)
+        .and_then(|c| c.campaign.maps.into_iter().find(|m| m.meta.id == map))
+        .ok_or(IpcError::BadFile)?;
+    let svg = beholder_core::explore_svg::floor_svg(&found, floor, &title, include_hidden);
+    let slug: String = title
+        .chars()
+        .map(|c| {
+            if c.is_alphanumeric() {
+                c.to_ascii_lowercase()
+            } else {
+                '-'
+            }
+        })
+        .collect();
+    let dir = app.path().download_dir().map_err(|_| IpcError::Storage)?;
+    let mut path = dir.join(format!("beholder-map-{slug}.svg"));
+    let mut n = 1;
+    while path.exists() {
+        n += 1;
+        path = dir.join(format!("beholder-map-{slug}-{n}.svg"));
+    }
+    std::fs::write(&path, svg).map_err(|_| IpcError::Storage)?;
+    Ok(path.display().to_string())
+}
+
+#[tauri::command(rename_all = "snake_case")]
 pub fn character_export(
     app: AppHandle,
     shell: State<'_, Shell>,

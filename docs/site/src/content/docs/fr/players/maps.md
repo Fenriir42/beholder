@@ -66,3 +66,7 @@ Les joueurs ne voient que ce que vous avez révélé ; le reste est noir, ils ne
 ## Ce que le MJ peut cacher
 
 Sur une carte partagée, le MJ peut **Cacher** des cases ou une salle entière et les **Révéler** plus tard, quand le groupe y arrive. Avec **Dessiner caché** coché, tout ce que le MJ dessine commence caché. Les joueurs ne reçoivent jamais les parties cachées ni leurs notes, et ne peuvent pas dessiner dessus ni les effacer.
+
+## Exporter et imprimer
+
+**Exporter cet étage (SVG)** enregistre l'étage affiché dans votre dossier Téléchargements, sous forme de fichier SVG : murs, portes, salles avec leur nom, couloirs, escaliers avec l'étage où ils mènent, et éléments avec leur libellé, en noir sur blanc. Ouvrez-le dans n'importe quel navigateur pour le voir ou l'imprimer. Vous n'exportez que ce que vous voyez ; le MJ peut cocher **Inclure les parties cachées** pour garder les cases, salles et pièges cachés dans le fichier, et le laisse décoché pour imprimer une carte destinée aux joueurs. Les notes ne sont pas incluses.

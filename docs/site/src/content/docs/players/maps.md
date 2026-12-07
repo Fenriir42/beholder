@@ -66,3 +66,7 @@ Players only ever see what you revealed; the rest is plain darkness, so they can
 ## What the DM can hide
 
 On a shared map, the DM can **Hide** cells or a whole room and **Reveal** them later, as the group gets there. With **Draw hidden** ticked, everything the DM draws starts hidden. Players never receive hidden parts or the notes on them, and they can't draw over or erase them.
+
+## Export and print
+
+**Export this floor (SVG)** saves the floor you're looking at to your Downloads folder as an SVG file: walls, doors, rooms with their names, corridors, stairs with the floor they lead to, and elements with their labels, in black on white. Open it in any web browser to view or print it. You only export what you can see; the DM can tick **Include hidden parts** to keep hidden cells, rooms and traps in the file, and leaves it off to print a map for the players. Notes aren't included.
