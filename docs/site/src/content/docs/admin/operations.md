@@ -50,6 +50,12 @@ Without stopping anything, `beholder-server backup [keep]` writes a consistent c
 docker compose exec server /beholder-server backup
 ```
 
+To copy the newest backup out of the container, `beholder-server latest-backup` writes it to standard output, which also works on Kubernetes, where `kubectl cp` needs a `tar` the image doesn't have:
+
+```sh
+docker compose exec -T server /beholder-server latest-backup > beholder-$(date +%F).db
+```
+
 To restore one, stop the server, put the copy in place of `beholder.db` (and delete `beholder.db-wal` and `beholder.db-shm`), and start it again.
 
 On Kubernetes, `deploy/k8s/` runs this command every night from a CronJob; its README shows how to copy backups off the cluster.

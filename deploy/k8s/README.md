@@ -65,7 +65,10 @@ kubectl exec -n julien deploy/beholder -- /beholder-server backup
 
 The volume lives on the cluster's only node, so keep copies elsewhere too:
 
+The image has no shell or `tar`, so `kubectl cp` can't read from it. The server streams its newest backup instead:
+
 ```sh
-kubectl exec -n julien deploy/beholder -- ls /data/backups
-kubectl cp julien/$(kubectl get pod -n julien -l app=beholder -o name | cut -d/ -f2):/data/backups/<file> ./<file>
+kubectl exec -n julien deploy/beholder -- /beholder-server latest-backup > beholder-$(date +%F).db
 ```
+
+Run `backup` first if the nightly job hasn't made one yet. The file is a plain SQLite database: to restore it, put it in place of `/data/beholder.db` with the server stopped.

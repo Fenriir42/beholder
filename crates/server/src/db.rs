@@ -100,6 +100,26 @@ fn migrate(conn: &mut Connection) -> Result<(), DbError> {
     Ok(())
 }
 
+fn backup_files(dir: &Path) -> Result<Vec<std::path::PathBuf>, DbError> {
+    let mut found: Vec<std::path::PathBuf> = std::fs::read_dir(dir)?
+        .filter_map(|e| e.ok().map(|e| e.path()))
+        .filter(|p| {
+            p.file_name()
+                .and_then(|n| n.to_str())
+                .is_some_and(|n| n.starts_with("beholder-") && n.ends_with(".db"))
+        })
+        .collect();
+    found.sort();
+    Ok(found)
+}
+
+pub fn latest_backup(dir: &Path) -> Result<Option<std::path::PathBuf>, DbError> {
+    if !dir.is_dir() {
+        return Ok(None);
+    }
+    Ok(backup_files(dir)?.pop())
+}
+
 pub fn backup(
     conn: &Connection,
     dir: &Path,
@@ -110,15 +130,7 @@ pub fn backup(
     let target = dir.join(format!("beholder-{stamp:020}.db"));
     let path = target.to_str().ok_or(DbError::Corrupt("backup path"))?;
     conn.execute("VACUUM INTO ?1", [path])?;
-    let mut old: Vec<std::path::PathBuf> = std::fs::read_dir(dir)?
-        .filter_map(|e| e.ok().map(|e| e.path()))
-        .filter(|p| {
-            p.file_name()
-                .and_then(|n| n.to_str())
-                .is_some_and(|n| n.starts_with("beholder-") && n.ends_with(".db"))
-        })
-        .collect();
-    old.sort();
+    let mut old = backup_files(dir)?;
     let extra = old.len().saturating_sub(keep.max(1));
     for p in old.drain(..extra) {
         std::fs::remove_file(p)?;
@@ -129,6 +141,24 @@ pub fn backup(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_latest_backup_is_the_newest_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let backups = dir.path().join("backups");
+        assert_eq!(latest_backup(&backups).unwrap(), None);
+        let db = Db::open(&dir.path().join("beholder.db")).unwrap();
+        let conn = db.conn.lock().unwrap();
+        for stamp in [3, 12, 7] {
+            backup(&conn, &backups, stamp, 5).unwrap();
+        }
+        std::fs::write(backups.join("notes.txt"), "x").unwrap();
+        let latest = latest_backup(&backups).unwrap().unwrap();
+        assert_eq!(
+            latest.file_name().unwrap().to_str().unwrap(),
+            format!("beholder-{:020}.db", 12)
+        );
+    }
 
     #[test]
     fn backups_are_consistent_copies_and_old_ones_are_pruned() {

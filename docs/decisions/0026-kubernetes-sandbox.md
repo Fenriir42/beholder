@@ -25,5 +25,5 @@ SPEC §2 plans the server as a Docker Compose stack on its own small VPS, with C
 ## Consequences
 
 - Updates go through a PR to the cluster repository, which changes the image tag.
-- Backups live on the same single node as the data. They protect against corruption and bad updates, not disk loss, so copies should be pulled off regularly with `kubectl cp`.
+- Backups live on the same single node as the data. They protect against corruption and bad updates, not disk loss, so copies should be pulled off regularly. The image has no `tar`, so `kubectl cp` can't do it; `beholder-server latest-backup` streams the newest one to `kubectl exec … > file` instead.
 - Admin commands need `kubectl exec` access to the namespace.

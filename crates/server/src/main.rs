@@ -55,6 +55,15 @@ fn main() -> anyhow::Result<()> {
 
 async fn admin(data_dir: &std::path::Path, args: &[String]) -> anyhow::Result<()> {
     use beholder_server::{auth, db::Db, now};
+    if args == ["latest-backup"] {
+        let Some(path) = beholder_server::db::latest_backup(&data_dir.join("backups"))? else {
+            anyhow::bail!("no backup yet: run `beholder-server backup` first");
+        };
+        eprintln!("Streaming {}", path.display());
+        let mut file = std::fs::File::open(&path).context("opening the backup")?;
+        std::io::copy(&mut file, &mut std::io::stdout().lock()).context("writing the backup")?;
+        return Ok(());
+    }
     let db = Db::open(&data_dir.join("beholder.db")).context("opening the database")?;
     match args
         .iter()
@@ -105,7 +114,7 @@ async fn admin(data_dir: &std::path::Path, args: &[String]) -> anyhow::Result<()
             Ok(())
         }
         _ => anyhow::bail!(
-            "usage: beholder-server [users | reset-password <username> | backup [keep]]"
+            "usage: beholder-server [users | reset-password <username> | backup [keep] | latest-backup]"
         ),
     }
 }
