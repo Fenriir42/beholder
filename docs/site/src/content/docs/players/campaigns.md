@@ -23,6 +23,8 @@ If the code is wrong you'll see "No campaign uses that invite code". After too m
 
 Click **New campaign** (or the dashed card at the end of the grid) and give it a title. You become its **DM**. The campaign appears immediately, even offline; it's created on the server as soon as you're connected.
 
+Choose its **game system** at the same time: **D&D 5e**, or **Bicorne (Empire)** (see [Playing Bicorne](/docs/players/bicorne/)). It can't be changed later, and the campaign settings show it.
+
 ## The campaign home
 
 Click a card to open the campaign. The sidebar takes you back to **All campaigns**, and shows the connection status at the bottom. Other sections (character sheet, notes, compendium, combat, dice log) are marked *Coming soon*.

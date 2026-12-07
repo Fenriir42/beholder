@@ -23,6 +23,8 @@ Si le code est faux, vous verrez « Aucune campagne n'utilise ce code d'invitati
 
 Cliquez sur **Nouvelle campagne** (ou sur la carte en pointillés en fin de grille) et donnez-lui un titre. Vous en devenez le **MJ**. La campagne apparaît tout de suite, même hors ligne ; elle est créée sur le serveur dès que vous êtes connecté.
 
+Choisissez en même temps son **système de jeu** : **D&D 5e**, ou **Bicorne (Empire)** (voir [Jouer à Bicorne](/docs/fr/players/bicorne/)). Il ne peut plus être changé ensuite, et les réglages de la campagne l'affichent.
+
 ## L'accueil de campagne
 
 Cliquez sur une carte pour ouvrir la campagne. La barre latérale permet de revenir à **Toutes les campagnes** et affiche l'état de la connexion en bas. Les autres sections (fiche de personnage, notes, compendium, combat, journal des dés) sont marquées *Bientôt disponible*.

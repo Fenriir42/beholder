@@ -235,6 +235,14 @@ The goal is a full compendium without typing everything by hand. The app bundles
 - **Fog of war (option per map):** for a map the DM prepares in advance. With fog on, what the DM draws starts hidden, and the DM reveals as the group explores: **Reveal** and **Cover** brushes over cells (a room is revealed or covered whole), and **Cover all** / **Reveal all**. Players only receive revealed parts; unexplored space is plain darkness, so it says nothing about the map's size. The DM sees hidden parts under a dark layer.
 - **Hidden parts:** on a shared map the DM can hide rooms or cells and reveal them as the group explores. Hidden parts, and notes on them, never reach players, and players can't draw over or erase them. The server filters everything per player; drawing travels as small batches of cells, and a player only gets a fresh copy of a map when something is hidden or revealed.
 
+### 5.8 Game systems: Bicorne
+
+- A campaign is created for one **game system**, **D&D 5e** or **Bicorne** (the system of *Empire*, by Antre Monde Éditions), and keeps it. Everything above describes D&D 5e; this section lists what changes in a Bicorne campaign.
+- **Content:** no Bicorne content is bundled. A Bicorne campaign uses only the server library, where the group enters what they own. Two entry types exist for it: **rules sections** (tagged with their system) and **Bicorne weapons** (damage on an odd, even and Triomphe result, optimal range, reload turns). The compendium of a campaign only shows entries of its system.
+- **Character sheet:** eight skills (Combat, Discrétion, Érudition, Expression, Gaillardise, Observation, Rustique, Savoir-faire) and three attributes (Réflexes, Défense, Volonté) typed by hand, specialisations tied to a skill, traits (some negative), Filouterie (current and maximum), and a wound track of scratches, light and serious wounds whose boxes may carry a die face, set up by hand. The **anomaly** is DM-only until the DM reveals it to the player; the server filters it.
+- **Tests,** made on the server: 2 to 6 d6 plus the score; doubles are subtracted and a triple keeps one die; on a physical test the highest checked wound face is a virtual die that only counts for doubles. Bérézina below 0, success at the difficulty, Triomphe at difficulty + 6. Adjustments are commands logged on the roll: rerolls from traits and turns to an adjacent face from specialisations (once each per test), Filouterie to cancel, reroll or turn a die or reroll all, the DM's forced reroll from a negative trait (+1 Filouterie to the player), the DM's pool spent at one point per face moved, and an assumed Bérézina (+1 Filouterie). Filouterie spent goes from the sheet into the campaign's GM pool automatically.
+- **Combat:** initiative 2d6 + Réflexes, ties to the higher Observation. Attacks are tests against the target's Défense (contact) or Réflexes (ranged or surprised) plus 3 per range, cover or visibility step, with the difficulty set by the server from the target. Weapon damage by odd, even or Triomphe result; the DM applies it with the choice of light (3) and serious (6) wounds, the rest on scratches. A character's wounds live on the sheet, an NPC's on the combatant. Everyone still standing takes a scratch when a new round starts. Under `vague` or `hidden` combat visibility, players get neither NPC stats nor the difficulty of attacks against NPCs.
+
 ---
 
 ## 6. Design
@@ -313,8 +321,11 @@ The style is **modern dark**, clean like a launcher app (CurseForge-like library
 4. **Character sheets** (assisted).
 5. **Dice:** roll from sheet, log, secret rolls, physical entry.
 6. **Combat tracker** and **battle map** (grid and basic shapes, DM controls everything, players move their own token).
-7. **Discord login** and account linking.
-8. **Later:**
+7. **Exploration maps**, with elements, battle maps from rooms, and fog of war.
+8. **Game systems:** Bicorne, with its library entries, sheet, tests and combat.
+9. **Semi-automatic character creator** for D&D 5e and Bicorne.
+10. **After 1.0:** **Discord login** and account linking.
+11. **Later:**
    - Android app.
    - Homebrew Discord bot (rolls with sheet modifiers, mirrored between Discord and the app).
    - Other game systems (e.g. Imperium Maledictum, Call of Cthulhu). Every compendium source is already tagged with its game system, and a campaign only uses sources of its own system.
